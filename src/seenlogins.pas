@@ -57,7 +57,7 @@ function KnownLogin(Vault: TVault; const Login: TSeenLogin): TVaultEntry;
 function StateOf(Vault: TVault; const Login: TSeenLogin): TSeenState;
 
 // Only a page with encryption and a host is asked about by itself.
-function MaySave(const URL: string): boolean;
+function MaySave(const URL: string; PlainToo: boolean = False): boolean;
 // The site, or another one of the same owner, is on the list of the vault.
 function IsQuiet(Vault: TVault; const Host: string): boolean;
 
@@ -185,9 +185,9 @@ begin
     Result := ssChanged;
 end;
 
-function MaySave(const URL: string): boolean;
+function MaySave(const URL: string; PlainToo: boolean = False): boolean;
 begin
-  Result := StartsText('https://', Trim(URL)) and (HostOf(URL) <> '');
+  Result := (StartsText('https://', Trim(URL)) or (PlainToo and StartsText('http://', Trim(URL)))) and (HostOf(URL) <> '');
 end;
 
 function IsQuiet(Vault: TVault; const Host: string): boolean;

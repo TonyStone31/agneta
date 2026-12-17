@@ -206,6 +206,8 @@ Keep a copy of important passwords elsewhere too.
   site" ends the questions and the offers for a site, in every copy of the
   vault; Settings, "Sites not asked about", lists those sites and takes them
   back.
+  Pages without encryption are left out, unless Settings says to offer
+  there too, for a router or another device at home.
 - **Assistant**: a hotkey opens a small window beside the active one, with
   a search box and your logins. The ones for the page you are on, or used
   in this program before, come first. Agneta remembers the program when you

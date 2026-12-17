@@ -209,6 +209,7 @@ type
     btnImport: TButton;
     btnExport: TButton;
     chkIcons: TCheckBox;
+    chkPlainPages: TCheckBox;
     chkUpdates: TCheckBox;
     btnBackups: TButton;
     imlIcons: TImageList;
@@ -5938,7 +5939,7 @@ begin
   if FSave.Visible then
     FSave.Follow(Login)
   // a password of one's own in a form to sign up with
-  else if Login.NewPassword and (Login.Length > 0) and not FLocked and MaySave(Login.URL) and (FQuietSites.IndexOf(HostOf(Login.URL)) < 0) and
+  else if Login.NewPassword and (Login.Length > 0) and not FLocked and MaySave(Login.URL, chkPlainPages.Checked) and (FQuietSites.IndexOf(HostOf(Login.URL)) < 0) and
     not IsQuiet(FVault, HostOf(Login.URL)) and not DialogOpen and (KnownLogin(FVault, Login) = nil) then
     OfferSave(Login, '');
 end;
@@ -5968,7 +5969,7 @@ var
   Row: TPopupRow;
 begin
   Host := HostOf(Login.URL);
-  if not MaySave(Login.URL) or not FileExists(FVault.FileName) or FLockedMemory.IsQuiet(Host) then
+  if not MaySave(Login.URL, chkPlainPages.Checked) or not FileExists(FVault.FileName) or FLockedMemory.IsQuiet(Host) then
     Exit;
   FShelf.Put(Login, GetTickCount64);
   if FLockedMemory.Knows(Login) or (FQuietSites.IndexOf(Host) >= 0) or DialogOpen then
@@ -5995,7 +5996,7 @@ var
   I: integer;
 begin
   Result := False;
-  if not MaySave(Login.URL) or IsQuiet(FVault, HostOf(Login.URL)) then
+  if not MaySave(Login.URL, chkPlainPages.Checked) or IsQuiet(FVault, HostOf(Login.URL)) then
     Exit;
   Made := '';
   I := MadeHere(FVault, HostOf(Login.URL));
