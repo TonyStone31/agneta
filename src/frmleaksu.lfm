@@ -1,0 +1,167 @@
+object frmLeaks: TfrmLeaks
+  Left = 10
+  Height = 700
+  Top = 10
+  Width = 560
+  Caption = 'Known leaks'
+  ClientHeight = 700
+  ClientWidth = 560
+  Constraints.MinHeight = 420
+  Constraints.MinWidth = 440
+  DesignTimePPI = 96
+  KeyPreview = True
+  Position = poOwnerFormCenter
+  LCLVersion = '4.99.0.0'
+  OnCreate = FormCreate
+  OnDestroy = FormDestroy
+  OnKeyDown = FormKeyDown
+  OnResize = FormResize
+  OnShow = FormShow
+  object lblInfo: TLabel
+    Left = 14
+    Height = 54
+    Top = 10
+    Width = 532
+    Align = alTop
+    BorderSpacing.Left = 14
+    BorderSpacing.Top = 10
+    BorderSpacing.Right = 14
+    Caption = 'Click an address to look it up. It goes to XposedOrNot; LeakCheck gets only a part of its hash. Nothing else is sent. The answers are kept in the vault. Have I Been Pwned opens in the browser.'
+    WordWrap = True
+  end
+  object btnAll: TButton
+    Left = 14
+    Height = 36
+    Top = 72
+    Width = 532
+    Align = alTop
+    BorderSpacing.Left = 14
+    BorderSpacing.Top = 8
+    BorderSpacing.Right = 14
+    Caption = 'Look up those that are missing'
+    OnClick = btnAllClick
+    TabOrder = 0
+  end
+  object mmoHead: TInkMemo
+    Left = 0
+    Height = 30
+    Top = 116
+    Width = 560
+    Align = alTop
+    BorderSpacing.Top = 8
+    Color = clBtnFace
+    CopyMenu = False
+    Enabled = False
+    ParentColor = False
+    ScrollBars = issNone
+    TabStop = False
+    TabOrder = 5
+  end
+  object mmoAddresses: TInkMemo
+    Left = 0
+    Height = 232
+    Top = 146
+    Width = 560
+    Align = alTop
+    Color = clWindow
+    CopyMenu = False
+    MouseDrag = imdScroll
+    ParentColor = False
+    StyleSheet.Strings = (
+      'body { font-size: 88% }'
+      'table { width: 100%; border-spacing: 0; border-collapse: collapse; table-layout: fixed; margin: 0 }'
+      'tr, td { border: none; background: none }'
+      'td { padding: 6px 4px 6px 14px; vertical-align: middle }'
+      '.n { width: 92px; text-align: center; padding: 6px 0 }'
+      '.a { width: 132px; padding: 6px 0; text-align: center; white-space: nowrap }'
+      '.a a { color: #2a6fb0; text-decoration: none }'
+      '.who { font-weight: bold; overflow-wrap: anywhere }'
+      '.dim { color: #808080 }'
+      '.bad { color: #cc2a2a; font-weight: bold }'
+    )
+    TabOrder = 1
+    OnLinkClick = mmoAddressesLinkClick
+    OnMouseDown = mmoAddressesMouseDown
+    OnMouseUp = mmoAddressesMouseUp
+  end
+  object Splitter: TSplitter
+    Cursor = crVSplit
+    Left = 0
+    Height = 6
+    Top = 378
+    Width = 560
+    Align = alTop
+    ResizeAnchor = akTop
+  end
+  object lblResult: TInkLabel
+    Left = 14
+    Height = 18
+    Top = 390
+    AutoSize = True
+    Width = 532
+    Align = alTop
+    BorderSpacing.Left = 14
+    BorderSpacing.Top = 6
+    BorderSpacing.Right = 14
+    BorderSpacing.Bottom = 6
+    WordWrap = True
+  end
+  object mmoLeaks: TInkMemo
+    Left = 0
+    Height = 270
+    Top = 366
+    Width = 560
+    Align = alClient
+    Color = clWindow
+    ParentColor = False
+    StyleSheet.Strings = (
+      'body { font-size: 88% }'
+      'div { padding: 6px 14px }'
+      '.dim { color: #808080 }'
+      '.bad { color: #cc2a2a }'
+    )
+    TabOrder = 2
+  end
+  object pnlLinks: TPanel
+    Left = 14
+    Height = 24
+    Top = 666
+    Width = 532
+    Align = alBottom
+    BorderSpacing.Left = 14
+    BorderSpacing.Top = 6
+    BorderSpacing.Right = 14
+    BorderSpacing.Bottom = 6
+    BevelOuter = bvNone
+    ClientHeight = 24
+    ClientWidth = 532
+    TabOrder = 4
+    object lblXposedOrNot: TLabel
+      Cursor = crHandPoint
+      Left = 0
+      Height = 24
+      Top = 0
+      Width = 90
+      Align = alLeft
+      Caption = 'XposedOrNot'
+      Font.Color = clHotLight
+      Layout = tlCenter
+      ParentFont = False
+      OnClick = LinkClick
+    end
+    object lblLeakCheck: TLabel
+      Cursor = crHandPoint
+      Tag = 1
+      Left = 402
+      Height = 24
+      Top = 0
+      Width = 130
+      Align = alRight
+      Caption = 'Powered by LeakCheck'
+      Font.Color = clHotLight
+      Layout = tlCenter
+      ParentFont = False
+      OnClick = LinkClick
+    end
+  end
+end

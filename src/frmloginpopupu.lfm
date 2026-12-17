@@ -1,0 +1,40 @@
+object frmLoginPopup: TfrmLoginPopup
+  Left = 10
+  Height = 120
+  Top = 10
+  Width = 320
+  BorderStyle = bsNone
+  Caption = 'Agneta'
+  ClientHeight = 120
+  ClientWidth = 320
+  DesignTimePPI = 96
+  FormStyle = fsSystemStayOnTop
+  ShowInTaskBar = stNever
+  LCLVersion = '4.99.0.0'
+  OnHide = FormHide
+  object pbRows: TPaintBox
+    Left = 0
+    Height = 120
+    Top = 0
+    Width = 320
+    Align = alClient
+    OnMouseLeave = pbRowsMouseLeave
+    OnMouseMove = pbRowsMouseMove
+    OnMouseUp = pbRowsMouseUp
+    OnPaint = pbRowsPaint
+  end
+  object tmrHide: TTimer
+    Enabled = False
+    Interval = 30000
+    OnTimer = tmrHideTimer
+    Left = 40
+    Top = 24
+  end
+  object tmrWatch: TTimer
+    Enabled = False
+    Interval = 40
+    OnTimer = tmrWatchTimer
+    Left = 110
+    Top = 24
+  end
+end

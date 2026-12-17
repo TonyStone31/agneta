@@ -1,0 +1,9 @@
+.gradle/
+.kotlin/
+build/
+app/build/
+local.properties
+signing/
+signing.properties
+vault/lib/
+app/src/main/jniLibs/

@@ -1,0 +1,200 @@
+object frmAutoInput: TfrmAutoInput
+  Left = 10
+  Height = 480
+  Top = 10
+  Width = 380
+  BorderIcons = [biSystemMenu]
+  BorderStyle = bsToolWindow
+  Caption = 'Agneta'
+  ClientHeight = 480
+  ClientWidth = 380
+  DesignTimePPI = 96
+  FormStyle = fsSystemStayOnTop
+  ShowHint = True
+  ShowInTaskBar = stNever
+  LCLVersion = '4.99.0.0'
+  object pnlMain: TPanel
+    Left = 0
+    Height = 480
+    Top = 0
+    Width = 380
+    Align = alClient
+    BevelOuter = bvNone
+    ClientHeight = 480
+    ClientWidth = 380
+    TabOrder = 0
+    object lblWindow: TLabel
+      Left = 12
+      Height = 18
+      Top = 12
+      Width = 356
+      Anchors = [akTop, akLeft, akRight]
+      AutoSize = False
+      Caption = 'Login for:'
+      Font.Style = [fsBold]
+      ParentFont = False
+      ShowAccelChar = False
+    end
+    object edtSearch: TEdit
+      Left = 12
+      Height = 34
+      Top = 38
+      Width = 356
+      Anchors = [akTop, akLeft, akRight]
+      AutoSize = False
+      OnChange = FillList
+      TabOrder = 0
+      TextHint = 'Name, user name or website'
+    end
+    object lstLogins: TListBox
+      Left = 12
+      Height = 222
+      Top = 80
+      Width = 356
+      Anchors = [akTop, akLeft, akRight, akBottom]
+      BorderStyle = bsNone
+      ItemHeight = 44
+      OnContextPopup = lstLoginsContextPopup
+      OnDrawItem = lstLoginsDrawItem
+      OnSelectionChange = lstLoginsSelectionChange
+      PopupMenu = mnuLogin
+      Style = lbOwnerDrawFixed
+      TabOrder = 1
+    end
+    object lblUsername: TLabel
+      Left = 12
+      Height = 18
+      Top = 312
+      Width = 356
+      Anchors = [akLeft, akRight, akBottom]
+      AutoSize = False
+      Caption = 'User name'
+      Font.Color = clGrayText
+      ParentFont = False
+      ShowAccelChar = False
+    end
+    object edtUser: TEdit
+      Left = 12
+      Height = 34
+      Top = 332
+      Width = 316
+      Anchors = [akLeft, akRight, akBottom]
+      AutoSize = False
+      ReadOnly = True
+      TabOrder = 2
+    end
+    object btnDragUser: TBitBtn
+      Cursor = crMultiDrag
+      Left = 332
+      Height = 34
+      Hint = 'Drag to the user name box'
+      Top = 332
+      Width = 36
+      Anchors = [akRight, akBottom]
+      Images = frmMain.imlIcons
+      ImageIndex = 2
+      ImageWidth = 24
+      TabOrder = 3
+    end
+    object lblPassword: TLabel
+      Left = 12
+      Height = 18
+      Top = 372
+      Width = 356
+      Anchors = [akLeft, akRight, akBottom]
+      AutoSize = False
+      Caption = 'Password'
+      Font.Color = clGrayText
+      ParentFont = False
+      ShowAccelChar = False
+    end
+    object edtPass: TInkEdit
+      Left = 12
+      Height = 34
+      Top = 392
+      Width = 276
+      Anchors = [akLeft, akRight, akBottom]
+      EditMenu = False
+      PasswordChar = '*'
+      ReadOnly = True
+      TabOrder = 4
+    end
+    object btnRevealPass: TSpeedButton
+      Left = 292
+      Height = 34
+      Hint = 'Show or hide the password'
+      Top = 392
+      Width = 36
+      Anchors = [akRight, akBottom]
+      Flat = True
+      Images = frmMain.imlIcons
+      ImageIndex = 3
+      ImageWidth = 24
+      OnClick = btnRevealPassClick
+    end
+    object btnDragPass: TBitBtn
+      Cursor = crMultiDrag
+      Left = 332
+      Height = 34
+      Hint = 'Drag to the password box'
+      Top = 392
+      Width = 36
+      Anchors = [akRight, akBottom]
+      Images = frmMain.imlIcons
+      ImageIndex = 2
+      ImageWidth = 24
+      TabOrder = 5
+    end
+    object btnClose: TButton
+      Left = 288
+      Height = 34
+      Top = 436
+      Width = 80
+      Anchors = [akRight, akBottom]
+      Cancel = True
+      Caption = 'Close'
+      OnClick = Clear
+      TabOrder = 6
+    end
+  end
+  object dragUser: TCrossDragDropSource
+    Control = btnDragUser
+    OtherProgramsOnly = True
+    OnGetText = dragUserGetText
+    OnDragBegin = dragBegin
+    OnDragEnd = dragEnd
+    Left = 50
+    Top = 200
+  end
+  object dragPass: TCrossDragDropSource
+    Control = btnDragPass
+    OtherProgramsOnly = True
+    OnGetText = dragPassGetText
+    OnDragBegin = dragBegin
+    OnDragEnd = dragEnd
+    Left = 100
+    Top = 200
+  end
+  object tmrReveal: TTimer
+    Enabled = False
+    Interval = 5000
+    OnTimer = HidePassword
+    Left = 150
+    Top = 200
+  end
+  object tmrIdle: TIdleTimer
+    AutoEnabled = True
+    Interval = 60000
+    OnTimer = Clear
+    Left = 200
+    Top = 200
+  end
+  object mnuLogin: TPopupMenu
+    Left = 250
+    Top = 200
+    object mnuOpenEntry: TMenuItem
+      Caption = 'Open this entry'
+      OnClick = mnuOpenEntryClick
+    end
+  end
+end

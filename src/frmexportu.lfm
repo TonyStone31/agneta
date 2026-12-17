@@ -1,0 +1,152 @@
+object frmExport: TfrmExport
+  Left = 10
+  Height = 600
+  Top = 10
+  Width = 420
+  Caption = 'Export'
+  ClientHeight = 600
+  ClientWidth = 420
+  Constraints.MinHeight = 480
+  Constraints.MinWidth = 360
+  DesignTimePPI = 96
+  Position = poOwnerFormCenter
+  LCLVersion = '4.99.0.0'
+  OnCreate = FormCreate
+  object lblTitle: TLabel
+    Left = 16
+    Height = 26
+    Top = 14
+    Width = 388
+    Align = alTop
+    BorderSpacing.Left = 16
+    BorderSpacing.Top = 14
+    BorderSpacing.Right = 16
+    Caption = 'Take your passwords elsewhere'
+    Font.Height = -19
+    Font.Style = [fsBold]
+    ParentFont = False
+  end
+  object rbCsv: TRadioButton
+    Left = 16
+    Height = 22
+    Top = 52
+    Width = 388
+    Align = alTop
+    BorderSpacing.Left = 16
+    BorderSpacing.Top = 12
+    BorderSpacing.Right = 16
+    Caption = 'CSV file like LastPass, for most password managers'
+    Checked = True
+    OnChange = ChoiceChange
+    TabOrder = 0
+    TabStop = True
+  end
+  object rbBitwarden: TRadioButton
+    Left = 16
+    Height = 22
+    Top = 80
+    Width = 388
+    Align = alTop
+    BorderSpacing.Left = 16
+    BorderSpacing.Top = 6
+    BorderSpacing.Right = 16
+    Caption = 'JSON file for Bitwarden, with earlier passwords'
+    OnChange = ChoiceChange
+    TabOrder = 1
+  end
+  object chkFiles: TCheckBox
+    Left = 16
+    Height = 22
+    Top = 116
+    Width = 388
+    Align = alTop
+    BorderSpacing.Left = 16
+    BorderSpacing.Top = 14
+    BorderSpacing.Right = 16
+    Caption = 'Save the attachments too'
+    OnChange = ChoiceChange
+    TabOrder = 2
+  end
+  object pgFacts: TInkPage
+    Left = 0
+    Height = 270
+    Top = 148
+    Width = 420
+    Align = alClient
+    BorderSpacing.Top = 10
+    Color = clWindow
+    ParentColor = False
+    StyleSheet.Strings = (
+      'body { margin: 8px 14px 8px 14px; font-size: 90% }'
+      'h3 { font-size: 105%; margin: 10px 0 2px 0 }'
+      'p { margin: 0 0 6px 0 }'
+      'ul { margin: 2px 0 0 0; padding-left: 18px }'
+      '.warn { border-left: 4px solid #cc2a2a; padding-left: 10px }'
+    )
+    TabOrder = 3
+  end
+  object pnlLowBtns: TPanel
+    Left = 0
+    Height = 156
+    Top = 444
+    Width = 420
+    Align = alBottom
+    BevelOuter = bvNone
+    ClientHeight = 156
+    ClientWidth = 420
+    TabOrder = 4
+    object lblPassword: TLabel
+      Left = 16
+      Height = 18
+      Top = 8
+      Width = 388
+      Anchors = [akTop, akLeft, akRight]
+      Caption = 'Master password, to be sure it is you'
+    end
+    object edtPassword: TInkEdit
+      Left = 16
+      Height = 34
+      Top = 30
+      Width = 388
+      Anchors = [akTop, akLeft, akRight]
+      PasswordChar = '*'
+      TabOrder = 0
+      OnKeyPress = edtPasswordKeyPress
+    end
+    object pnlInfo: TPanel
+      Left = 16
+      Height = 36
+      Top = 68
+      Width = 388
+      Anchors = [akTop, akLeft, akRight]
+      BevelOuter = bvNone
+      TabOrder = 1
+    end
+    object btnCancel: TButton
+      Left = 16
+      Height = 40
+      Top = 108
+      Width = 120
+      Cancel = True
+      Caption = 'Cancel'
+      ModalResult = 2
+      TabOrder = 3
+    end
+    object btnExport: TButton
+      Left = 228
+      Height = 40
+      Top = 108
+      Width = 176
+      Anchors = [akTop, akRight]
+      Caption = 'Export...'
+      OnClick = btnExportClick
+      TabOrder = 2
+    end
+  end
+  object dlgSave: TSaveDialog
+    Title = 'Save the export'
+    Options = [ofEnableSizing, ofPathMustExist]
+    Left = 340
+    Top = 10
+  end
+end

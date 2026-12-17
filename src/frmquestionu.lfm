@@ -1,0 +1,66 @@
+object frmQuestion: TfrmQuestion
+  Left = 10
+  Height = 180
+  Top = 10
+  Width = 388
+  BorderIcons = [biSystemMenu]
+  BorderStyle = bsDialog
+  Caption = 'Agneta'
+  ClientHeight = 180
+  ClientWidth = 388
+  DesignTimePPI = 96
+  KeyPreview = True
+  Position = poMainFormCenter
+  LCLVersion = '4.99.0.0'
+  OnKeyDown = FormKeyDown
+  OnShow = FormShow
+  object lblTitle: TLabel
+    Left = 16
+    Height = 26
+    Top = 14
+    Width = 356
+    Align = alTop
+    BorderSpacing.Left = 16
+    BorderSpacing.Top = 14
+    BorderSpacing.Right = 16
+    Caption = 'Question'
+    Font.Height = -19
+    Font.Style = [fsBold]
+    ParentFont = False
+    ShowAccelChar = False
+    WordWrap = True
+  end
+  object scrText: TScrollBox
+    Left = 16
+    Height = 68
+    Top = 48
+    Width = 372
+    HorzScrollBar.Visible = False
+    Align = alClient
+    BorderSpacing.Left = 16
+    BorderSpacing.Top = 8
+    BorderStyle = bsNone
+    ClientHeight = 68
+    ClientWidth = 372
+    TabOrder = 1
+    TabStop = False
+    object lblText: TLabel
+      Left = 0
+      Height = 18
+      Top = 0
+      Width = 356
+      Caption = 'Text'
+      ShowAccelChar = False
+      WordWrap = True
+    end
+  end
+  object pnlButtons: TPanel
+    Left = 0
+    Height = 64
+    Top = 116
+    Width = 388
+    Align = alBottom
+    BevelOuter = bvNone
+    TabOrder = 0
+  end
+end

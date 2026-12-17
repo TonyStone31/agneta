@@ -1,0 +1,66 @@
+object frmHelp: TfrmHelp
+  Left = 10
+  Height = 420
+  Top = 10
+  Width = 380
+  BorderIcons = [biSystemMenu]
+  BorderStyle = bsDialog
+  Caption = 'Help'
+  ClientHeight = 420
+  ClientWidth = 380
+  DesignTimePPI = 96
+  FormStyle = fsStayOnTop
+  KeyPreview = True
+  ShowInTaskBar = stNever
+  LCLVersion = '4.99.0.0'
+  OnDeactivate = FormDeactivate
+  OnKeyDown = FormKeyDown
+  OnShow = FormShow
+  object pbHead: TPaintBox
+    Left = 0
+    Height = 58
+    Top = 0
+    Width = 380
+    Align = alTop
+    OnPaint = pbHeadPaint
+  end
+  object pgText: TInkPage
+    Left = 0
+    Height = 312
+    Top = 58
+    Width = 380
+    Align = alClient
+    Color = clWindow
+    ParentColor = False
+    StyleSheet.Strings = (
+      'body { margin: 14px 18px 10px 18px; font-size: 95% }'
+      'h3 { font-size: 105%; margin: 14px 0 4px 0; color: #a0485a }'
+      'p { margin: 0 0 8px 0 }'
+      'ul, ol { margin: 2px 0 8px 0; padding-left: 22px }'
+      'li { margin: 0 0 5px 0 }'
+      '.warn { border-left: 4px solid #a0485a; padding-left: 10px; margin-top: 10px }'
+    )
+    TabOrder = 0
+  end
+  object pnlButtons: TPanel
+    Left = 0
+    Height = 50
+    Top = 370
+    Width = 380
+    Align = alBottom
+    BevelOuter = bvNone
+    ClientHeight = 50
+    ClientWidth = 380
+    TabOrder = 1
+    object btnClose: TButton
+      Left = 244
+      Height = 34
+      Top = 6
+      Width = 120
+      Anchors = [akTop, akRight]
+      Caption = 'Got it'
+      TabOrder = 0
+      OnClick = btnCloseClick
+    end
+  end
+end

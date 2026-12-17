@@ -1,0 +1,303 @@
+object frmSaveLogin: TfrmSaveLogin
+  Left = 10
+  Height = 432
+  Top = 10
+  Width = 340
+  BorderStyle = bsDialog
+  Caption = 'Save a login'
+  ClientHeight = 432
+  ClientWidth = 340
+  DesignTimePPI = 96
+  FormStyle = fsSystemStayOnTop
+  ShowInTaskBar = stNever
+  LCLVersion = '4.99.0.0'
+  OnHide = FormHide
+  object pbHead: TPaintBox
+    Left = 0
+    Height = 58
+    Top = 0
+    Width = 340
+    Align = alTop
+    OnPaint = pbHeadPaint
+  end
+  object btnHelp: TSpeedButton
+    Left = 300
+    Height = 30
+    Top = 14
+    Width = 30
+    Anchors = [akTop, akRight]
+    Caption = '?'
+    Flat = True
+    Font.Color = clWhite
+    Font.Height = -19
+    Font.Style = [fsBold]
+    Hint = 'What is this?'
+    ParentFont = False
+    ParentShowHint = False
+    ShowHint = True
+    OnClick = btnHelpClick
+  end
+  object lblState: TLabel
+    Left = 16
+    Height = 44
+    Top = 70
+    Width = 308
+    Align = alTop
+    BorderSpacing.Left = 16
+    BorderSpacing.Top = 12
+    BorderSpacing.Right = 16
+    AutoSize = False
+    WordWrap = True
+  end
+  object pnlSite: TPanel
+    Left = 0
+    Height = 112
+    Top = 108
+    Width = 340
+    Align = alTop
+    BevelOuter = bvNone
+    ClientHeight = 112
+    ClientWidth = 340
+    TabOrder = 0
+    object lblTitle: TLabel
+      Left = 16
+      Height = 17
+      Top = 0
+      Width = 60
+      Caption = 'Name'
+    end
+    object edtTitle: TInkEdit
+      Left = 16
+      Height = 30
+      Top = 20
+      Width = 308
+      Anchors = [akTop, akLeft, akRight]
+      TabOrder = 0
+      OnChange = edtSiteChange
+      OnKeyPress = edtKeyPress
+    end
+    object lblURL: TLabel
+      Left = 16
+      Height = 17
+      Top = 56
+      Width = 60
+      Caption = 'Website'
+    end
+    object edtURL: TInkEdit
+      Left = 16
+      Height = 30
+      Top = 76
+      Width = 308
+      Anchors = [akTop, akLeft, akRight]
+      TabOrder = 1
+      OnChange = edtSiteChange
+      OnKeyPress = edtKeyPress
+    end
+  end
+  object pnlUser: TPanel
+    Left = 0
+    Height = 56
+    Top = 110
+    Width = 340
+    Align = alTop
+    BevelOuter = bvNone
+    ClientHeight = 56
+    ClientWidth = 340
+    TabOrder = 1
+    object lblUser: TLabel
+      Left = 16
+      Height = 17
+      Top = 0
+      Width = 68
+      Caption = 'User name'
+    end
+    object edtUser: TInkEdit
+      Left = 16
+      Height = 30
+      Top = 20
+      Width = 308
+      Anchors = [akTop, akLeft, akRight]
+      TabOrder = 0
+      OnChange = edtUserChange
+      OnKeyPress = edtKeyPress
+    end
+  end
+  object pnlPassword: TPanel
+    Left = 0
+    Height = 56
+    Top = 170
+    Width = 340
+    Align = alTop
+    BevelOuter = bvNone
+    ClientHeight = 56
+    ClientWidth = 340
+    TabOrder = 2
+    object lblPassword: TLabel
+      Left = 16
+      Height = 17
+      Top = 0
+      Width = 58
+      Caption = 'Password'
+    end
+    object edtPassword: TInkEdit
+      Left = 16
+      Height = 32
+      Top = 20
+      Width = 308
+      Anchors = [akTop, akLeft, akRight]
+      Font.Height = -16
+      ParentFont = False
+      PasswordChar = '*'
+      TabOrder = 0
+      OnChange = edtPasswordChange
+      OnGetCharAttrs = edtPasswordGetCharAttrs
+      OnKeyPress = edtKeyPress
+    end
+  end
+  object pnlShow: TPanel
+    Left = 0
+    Height = 36
+    Top = 230
+    Width = 340
+    Align = alTop
+    BevelOuter = bvNone
+    ClientHeight = 36
+    ClientWidth = 340
+    TabOrder = 3
+    object chkShow: TCheckBox
+      Left = 16
+      Height = 24
+      Top = 4
+      Width = 150
+      Caption = 'Show the password'
+      TabOrder = 0
+      OnChange = chkShowChange
+    end
+    object btnChange: TButton
+      Left = 214
+      Height = 30
+      Top = 0
+      Width = 110
+      Anchors = [akTop, akRight]
+      Caption = 'New one...'
+      TabOrder = 1
+      OnClick = btnChangeClick
+    end
+  end
+  object pnlMake: TPanel
+    Left = 0
+    Height = 112
+    Top = 270
+    Width = 340
+    Align = alTop
+    BevelOuter = bvNone
+    ClientHeight = 112
+    ClientWidth = 340
+    TabOrder = 4
+    object pbStrength: TPaintBox
+      Left = 16
+      Height = 6
+      Top = 2
+      Width = 308
+      Anchors = [akTop, akLeft, akRight]
+      OnPaint = pbStrengthPaint
+    end
+    object lblStrength: TLabel
+      Left = 16
+      Height = 18
+      Top = 14
+      Width = 308
+      Anchors = [akTop, akLeft, akRight]
+      AutoSize = False
+      Font.Color = clGrayText
+      ParentFont = False
+    end
+    object lblLength: TLabel
+      Left = 16
+      Height = 18
+      Top = 44
+      Width = 50
+      Caption = 'Length'
+    end
+    object trkLength: TTrackBar
+      Left = 76
+      Height = 30
+      Top = 38
+      Width = 248
+      Anchors = [akTop, akLeft, akRight]
+      Max = 64
+      Min = 8
+      Position = 20
+      TickStyle = tsNone
+      ScalePos = trRight
+      TabOrder = 0
+      OnChange = btnAgainClick
+    end
+    object chkSymbols: TCheckBox
+      Left = 16
+      Height = 24
+      Top = 80
+      Width = 120
+      Caption = 'Symbols'
+      TabOrder = 1
+      OnChange = btnAgainClick
+    end
+    object btnAgain: TButton
+      Left = 214
+      Height = 30
+      Top = 76
+      Width = 110
+      Anchors = [akTop, akRight]
+      Caption = 'Another'
+      TabOrder = 2
+      OnClick = btnAgainClick
+    end
+  end
+  object pnlButtons: TPanel
+    Left = 0
+    Height = 50
+    Top = 382
+    Width = 340
+    Align = alTop
+    BevelOuter = bvNone
+    ClientHeight = 50
+    ClientWidth = 340
+    TabOrder = 5
+    object btnSave: TButton
+      Left = 204
+      Height = 34
+      Top = 4
+      Width = 120
+      Anchors = [akTop, akRight]
+      Caption = 'Save'
+      TabOrder = 0
+      OnClick = btnSaveClick
+    end
+    object btnNever: TButton
+      Left = 16
+      Height = 34
+      Top = 4
+      Width = 140
+      Caption = 'Not for this site'
+      TabOrder = 1
+      OnClick = btnNeverClick
+    end
+    object btnNotYet: TButton
+      Left = 16
+      Height = 34
+      Top = 4
+      Width = 140
+      Caption = 'Not yet'
+      TabOrder = 2
+      Visible = False
+      OnClick = btnNotYetClick
+    end
+  end
+  object tmrFollow: TTimer
+    Enabled = False
+    Interval = 150
+    OnTimer = tmrFollowTimer
+    Left = 280
+    Top = 8
+  end
+end

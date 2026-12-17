@@ -1,0 +1,430 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CONFIG>
+  <ProjectOptions>
+    <Version Value="13"/>
+    <General>
+      <SessionStorage Value="InProjectDir"/>
+      <Title Value="Agneta"/>
+      <Scaled Value="True"/>
+      <UseXPManifest Value="True"/>
+      <XPManifest>
+        <DpiAware Value="True/PM_V2"/>
+      </XPManifest>
+      <Icon Value="0"/>
+      <Resources Count="70">
+        <Resource_0 FileName="images/ui/add-24.png" Type="RCDATA" ResourceName="UI_ADD_24"/>
+        <Resource_1 FileName="images/ui/add-48.png" Type="RCDATA" ResourceName="UI_ADD_48"/>
+        <Resource_2 FileName="images/ui/app.png" Type="RCDATA" ResourceName="UI_APP"/>
+        <Resource_3 FileName="images/ui/attachment-24.png" Type="RCDATA" ResourceName="UI_ATTACHMENT_24"/>
+        <Resource_4 FileName="images/ui/attachment-48.png" Type="RCDATA" ResourceName="UI_ATTACHMENT_48"/>
+        <Resource_5 FileName="images/ui/back-24.png" Type="RCDATA" ResourceName="UI_BACK_24"/>
+        <Resource_6 FileName="images/ui/back-48.png" Type="RCDATA" ResourceName="UI_BACK_48"/>
+        <Resource_7 FileName="images/ui/copy-24.png" Type="RCDATA" ResourceName="UI_COPY_24"/>
+        <Resource_8 FileName="images/ui/copy-48.png" Type="RCDATA" ResourceName="UI_COPY_48"/>
+        <Resource_9 FileName="images/ui/delete-24.png" Type="RCDATA" ResourceName="UI_DELETE_24"/>
+        <Resource_10 FileName="images/ui/delete-48.png" Type="RCDATA" ResourceName="UI_DELETE_48"/>
+        <Resource_11 FileName="images/ui/favorite-24.png" Type="RCDATA" ResourceName="UI_FAVORITE_24"/>
+        <Resource_12 FileName="images/ui/favorite-48.png" Type="RCDATA" ResourceName="UI_FAVORITE_48"/>
+        <Resource_13 FileName="images/ui/favorite-filled-24.png" Type="RCDATA" ResourceName="UI_FAVORITE_FILLED_24"/>
+        <Resource_14 FileName="images/ui/favorite-filled-48.png" Type="RCDATA" ResourceName="UI_FAVORITE_FILLED_48"/>
+        <Resource_15 FileName="images/ui/generate-24.png" Type="RCDATA" ResourceName="UI_GENERATE_24"/>
+        <Resource_16 FileName="images/ui/generate-48.png" Type="RCDATA" ResourceName="UI_GENERATE_48"/>
+        <Resource_17 FileName="images/ui/hide-24.png" Type="RCDATA" ResourceName="UI_HIDE_24"/>
+        <Resource_18 FileName="images/ui/hide-48.png" Type="RCDATA" ResourceName="UI_HIDE_48"/>
+        <Resource_19 FileName="images/ui/import-24.png" Type="RCDATA" ResourceName="UI_IMPORT_24"/>
+        <Resource_20 FileName="images/ui/import-48.png" Type="RCDATA" ResourceName="UI_IMPORT_48"/>
+        <Resource_21 FileName="images/ui/lock-24.png" Type="RCDATA" ResourceName="UI_LOCK_24"/>
+        <Resource_22 FileName="images/ui/lock-48.png" Type="RCDATA" ResourceName="UI_LOCK_48"/>
+        <Resource_23 FileName="images/ui/login-24.png" Type="RCDATA" ResourceName="UI_LOGIN_24"/>
+        <Resource_24 FileName="images/ui/login-48.png" Type="RCDATA" ResourceName="UI_LOGIN_48"/>
+        <Resource_25 FileName="images/ui/menu-24.png" Type="RCDATA" ResourceName="UI_MENU_24"/>
+        <Resource_26 FileName="images/ui/menu-48.png" Type="RCDATA" ResourceName="UI_MENU_48"/>
+        <Resource_27 FileName="images/ui/note-24.png" Type="RCDATA" ResourceName="UI_NOTE_24"/>
+        <Resource_28 FileName="images/ui/note-48.png" Type="RCDATA" ResourceName="UI_NOTE_48"/>
+        <Resource_29 FileName="images/ui/open-website-24.png" Type="RCDATA" ResourceName="UI_OPEN_WEBSITE_24"/>
+        <Resource_30 FileName="images/ui/open-website-48.png" Type="RCDATA" ResourceName="UI_OPEN_WEBSITE_48"/>
+        <Resource_31 FileName="images/ui/reveal-24.png" Type="RCDATA" ResourceName="UI_REVEAL_24"/>
+        <Resource_32 FileName="images/ui/reveal-48.png" Type="RCDATA" ResourceName="UI_REVEAL_48"/>
+        <Resource_33 FileName="images/ui/save-24.png" Type="RCDATA" ResourceName="UI_SAVE_24"/>
+        <Resource_34 FileName="images/ui/save-48.png" Type="RCDATA" ResourceName="UI_SAVE_48"/>
+        <Resource_35 FileName="images/ui/tray-found.png" Type="RCDATA" ResourceName="UI_TRAY_FOUND"/>
+        <Resource_36 FileName="images/ui/tray-locked.png" Type="RCDATA" ResourceName="UI_TRAY_LOCKED"/>
+        <Resource_37 FileName="images/ui/tray-unlocked.png" Type="RCDATA" ResourceName="UI_TRAY_UNLOCKED"/>
+        <Resource_38 FileName="src/apple/change-password-URLs.json" Type="RCDATA" ResourceName="APPLE_PAGES"/>
+        <Resource_39 FileName="src/apple/LICENSE" Type="RCDATA" ResourceName="APPLE_LICENSE"/>
+        <Resource_40 FileName="images/ui/trash-empty-24.png" Type="RCDATA" ResourceName="UI_TRASH_EMPTY_24"/>
+        <Resource_41 FileName="images/ui/trash-empty-48.png" Type="RCDATA" ResourceName="UI_TRASH_EMPTY_48"/>
+        <Resource_42 FileName="images/ui/trash-full-24.png" Type="RCDATA" ResourceName="UI_TRASH_FULL_24"/>
+        <Resource_43 FileName="images/ui/trash-full-48.png" Type="RCDATA" ResourceName="UI_TRASH_FULL_48"/>
+        <Resource_44 FileName="images/ui/trash-wren.png" Type="RCDATA" ResourceName="UI_TRASH_WREN"/>
+        <Resource_45 FileName="images/ui/codes-24.png" Type="RCDATA" ResourceName="UI_CODES_24"/>
+        <Resource_46 FileName="images/ui/codes-48.png" Type="RCDATA" ResourceName="UI_CODES_48"/>
+        <Resource_47 FileName="images/ui/help-24.png" Type="RCDATA" ResourceName="UI_HELP_24"/>
+        <Resource_48 FileName="images/ui/help-48.png" Type="RCDATA" ResourceName="UI_HELP_48"/>
+        <Resource_49 FileName="images/ui/scan-24.png" Type="RCDATA" ResourceName="UI_SCAN_24"/>
+        <Resource_50 FileName="images/ui/scan-48.png" Type="RCDATA" ResourceName="UI_SCAN_48"/>
+        <Resource_51 FileName="images/ui/about-24.png" Type="RCDATA" ResourceName="UI_ABOUT_24"/>
+        <Resource_52 FileName="images/ui/about-48.png" Type="RCDATA" ResourceName="UI_ABOUT_48"/>
+        <Resource_53 FileName="images/ui/audit-24.png" Type="RCDATA" ResourceName="UI_AUDIT_24"/>
+        <Resource_54 FileName="images/ui/audit-48.png" Type="RCDATA" ResourceName="UI_AUDIT_48"/>
+        <Resource_55 FileName="images/ui/phone-24.png" Type="RCDATA" ResourceName="UI_PHONE_24"/>
+        <Resource_56 FileName="images/ui/phone-48.png" Type="RCDATA" ResourceName="UI_PHONE_48"/>
+        <Resource_57 FileName="images/ui/settings-24.png" Type="RCDATA" ResourceName="UI_SETTINGS_24"/>
+        <Resource_58 FileName="images/ui/settings-48.png" Type="RCDATA" ResourceName="UI_SETTINGS_48"/>
+        <Resource_59 FileName="images/ui/log-24.png" Type="RCDATA" ResourceName="UI_LOG_24"/>
+        <Resource_60 FileName="images/ui/log-48.png" Type="RCDATA" ResourceName="UI_LOG_48"/>
+        <Resource_61 FileName="images/ui/update-24.png" Type="RCDATA" ResourceName="UI_UPDATE_24"/>
+        <Resource_62 FileName="images/ui/update-48.png" Type="RCDATA" ResourceName="UI_UPDATE_48"/>
+        <Resource_63 FileName="images/ui/quit-24.png" Type="RCDATA" ResourceName="UI_QUIT_24"/>
+        <Resource_64 FileName="images/ui/quit-48.png" Type="RCDATA" ResourceName="UI_QUIT_48"/>
+        <Resource_65 FileName="android/app/src/main/assets/whatsnew" Type="RCDATA" ResourceName="WHATSNEW"/>
+        <Resource_66 FileName="images/ui/card-24.png" Type="RCDATA" ResourceName="UI_CARD_24"/>
+        <Resource_67 FileName="images/ui/card-48.png" Type="RCDATA" ResourceName="UI_CARD_48"/>
+        <Resource_68 FileName="images/ui/person-24.png" Type="RCDATA" ResourceName="UI_PERSON_24"/>
+        <Resource_69 FileName="images/ui/person-48.png" Type="RCDATA" ResourceName="UI_PERSON_48"/>
+      </Resources>
+    </General>
+    <VersionInfo>
+      <UseVersionInfo Value="True"/>
+      <MinorVersionNr Value="7"/>
+      <RevisionNr Value="20"/>
+      <AutoIncrementBuild Value="True"/>
+      <BuildNr Value="10"/>
+    </VersionInfo>
+    <BuildModes>
+      <Item Name="default" Default="True"/>
+    </BuildModes>
+    <PublishOptions>
+      <Version Value="2"/>
+      <DestinationDirectory Value="$(ProjPath)/dist/source/"/>
+      <UseFileFilters Value="True"/>
+    </PublishOptions>
+    <RunParams>
+      <FormatVersion Value="2"/>
+    </RunParams>
+    <RequiredPackages>
+      <Item>
+        <PackageName Value="fileass_runtime"/>
+      </Item>
+      <Item>
+        <PackageName Value="FileEyePkg"/>
+      </Item>
+      <Item>
+        <PackageName Value="HotKeyBoxPkg"/>
+      </Item>
+      <Item>
+        <PackageName Value="InfoBarToast"/>
+      </Item>
+      <Item>
+        <PackageName Value="CrossDragDrop"/>
+      </Item>
+      <Item>
+        <PackageName Value="LazHIDControl"/>
+      </Item>
+      <Item>
+        <PackageName Value="houston"/>
+      </Item>
+      <Item>
+        <PackageName Value="LazInk"/>
+      </Item>
+      <Item>
+        <PackageName Value="CryptoLib4PascalPackage"/>
+      </Item>
+      <Item>
+        <PackageName Value="LCL"/>
+      </Item>
+    </RequiredPackages>
+    <Units>
+      <Unit>
+        <Filename Value="agneta.lpr"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="src/frmmainu.pas"/>
+        <IsPartOfProject Value="True"/>
+        <ComponentName Value="frmMain"/>
+        <HasResources Value="True"/>
+        <ResourceBaseClass Value="Form"/>
+      </Unit>
+      <Unit>
+        <Filename Value="src/frmaboutu.pas"/>
+        <IsPartOfProject Value="True"/>
+        <ComponentName Value="frmAbout"/>
+        <HasResources Value="True"/>
+        <ResourceBaseClass Value="Form"/>
+      </Unit>
+      <Unit>
+        <Filename Value="src/frmautoinputu.pas"/>
+        <IsPartOfProject Value="True"/>
+        <ComponentName Value="frmAutoInput"/>
+        <HasResources Value="True"/>
+        <ResourceBaseClass Value="Form"/>
+      </Unit>
+      <Unit>
+        <Filename Value="src/frmpasswordinputu.pas"/>
+        <IsPartOfProject Value="True"/>
+        <ComponentName Value="frmPasswordInput"/>
+        <HasResources Value="True"/>
+        <ResourceBaseClass Value="Form"/>
+      </Unit>
+      <Unit>
+        <Filename Value="src/frmnewmasterpasswordu.pas"/>
+        <IsPartOfProject Value="True"/>
+        <ComponentName Value="frmNewMasterPassword"/>
+        <HasResources Value="True"/>
+        <ResourceBaseClass Value="Form"/>
+      </Unit>
+      <Unit>
+        <Filename Value="src/coreprocs.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="CoreProcs"/>
+      </Unit>
+      <Unit>
+        <Filename Value="src/hardening.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="Hardening"/>
+      </Unit>
+      <Unit>
+        <Filename Value="src/vaultcrypt.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="VaultCrypt"/>
+      </Unit>
+      <Unit>
+        <Filename Value="src/vaultstore.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="VaultStore"/>
+      </Unit>
+      <Unit>
+        <Filename Value="src/csvtext.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="CsvText"/>
+      </Unit>
+      <Unit>
+        <Filename Value="src/lastpassimport.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="LastPassImport"/>
+      </Unit>
+      <Unit>
+        <Filename Value="src/vaultexport.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="VaultExport"/>
+      </Unit>
+      <Unit>
+        <Filename Value="src/frmexportu.pas"/>
+        <IsPartOfProject Value="True"/>
+        <ComponentName Value="frmExport"/>
+        <HasResources Value="True"/>
+        <ResourceBaseClass Value="Form"/>
+      </Unit>
+      <Unit>
+        <Filename Value="src/onetimecode.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="OneTimeCode"/>
+      </Unit>
+      <Unit>
+        <Filename Value="src/passwordaudit.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="PasswordAudit"/>
+      </Unit>
+      <Unit>
+        <Filename Value="src/sitematch.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="src/loginwatch.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="src/browsersetup.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="src/frmloginpopupu.pas"/>
+        <IsPartOfProject Value="True"/>
+        <ComponentName Value="frmLoginPopup"/>
+        <HasResources Value="True"/>
+        <ResourceBaseClass Value="Form"/>
+      </Unit>
+      <Unit>
+        <Filename Value="src/frmsaveloginu.pas"/>
+        <IsPartOfProject Value="True"/>
+        <ComponentName Value="frmSaveLogin"/>
+        <HasResources Value="True"/>
+        <ResourceBaseClass Value="Form"/>
+      </Unit>
+      <Unit>
+        <Filename Value="src/frmhelpu.pas"/>
+        <IsPartOfProject Value="True"/>
+        <ComponentName Value="frmHelp"/>
+        <HasResources Value="True"/>
+        <ResourceBaseClass Value="Form"/>
+      </Unit>
+      <Unit>
+        <Filename Value="src/codescan.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="src/qrread.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="src/autostart.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="src/dbusask.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="src/leaklookup.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="src/frmleaksu.pas"/>
+        <IsPartOfProject Value="True"/>
+        <ComponentName Value="frmLeaks"/>
+        <HasResources Value="True"/>
+        <ResourceBaseClass Value="Form"/>
+      </Unit>
+      <Unit>
+        <Filename Value="src/strengthbar.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="src/liststyle.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="src/applepages.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="src/browserpopup.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="src/changepage.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="src/siteicon.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="src/bluelink.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="src/phonelink.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="src/phonejob.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="src/phonenear.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="src/sessionwatch.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="src/phoneexplain.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="src/appserver.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="src/frmphoneu.pas"/>
+        <IsPartOfProject Value="True"/>
+        <ComponentName Value="frmPhone"/>
+        <HasResources Value="True"/>
+        <ResourceBaseClass Value="Form"/>
+      </Unit>
+      <Unit>
+        <Filename Value="src/frmquestionu.pas"/>
+        <IsPartOfProject Value="True"/>
+        <ComponentName Value="frmQuestion"/>
+        <HasResources Value="True"/>
+        <ResourceBaseClass Value="Form"/>
+      </Unit>
+      <Unit>
+        <Filename Value="src/frmphoneappu.pas"/>
+        <IsPartOfProject Value="True"/>
+        <ComponentName Value="frmPhoneApp"/>
+        <HasResources Value="True"/>
+        <ResourceBaseClass Value="Form"/>
+      </Unit>
+      <Unit>
+        <Filename Value="src/frmphonewinu.pas"/>
+        <IsPartOfProject Value="True"/>
+        <ComponentName Value="frmPhoneWin"/>
+        <HasResources Value="True"/>
+        <ResourceBaseClass Value="Form"/>
+      </Unit>
+      <Unit>
+        <Filename Value="src/quantumkeys.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="src/vaultlog.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="src/frmlogu.pas"/>
+        <IsPartOfProject Value="True"/>
+        <ComponentName Value="frmLog"/>
+        <HasResources Value="True"/>
+        <ResourceBaseClass Value="Form"/>
+      </Unit>
+      <Unit>
+        <Filename Value="src/apkversion.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="src/scrollplace.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+    </Units>
+  </ProjectOptions>
+  <CompilerOptions>
+    <Version Value="11"/>
+    <Target>
+      <Filename Value="bin/agneta"/>
+    </Target>
+    <SearchPaths>
+      <IncludeFiles Value="$(ProjOutDir)"/>
+      <OtherUnitFiles Value="src"/>
+      <UnitOutputDirectory Value="lib/$(TargetCPU)-$(TargetOS)"/>
+    </SearchPaths>
+    <Parsing>
+      <SyntaxOptions>
+        <IncludeAssertionCode Value="True"/>
+      </SyntaxOptions>
+    </Parsing>
+    <CodeGeneration>
+      <Checks>
+        <IOChecks Value="True"/>
+        <RangeChecks Value="True"/>
+        <OverflowChecks Value="True"/>
+        <StackChecks Value="True"/>
+      </Checks>
+      <VerifyObjMethodCallValidity Value="True"/>
+    </CodeGeneration>
+    <Linking>
+      <Debugging>
+        <DebugInfoType Value="dsDwarf3"/>
+        <UseExternalDbgSyms Value="True"/>
+      </Debugging>
+      <Options>
+        <Win32>
+          <GraphicApplication Value="True"/>
+        </Win32>
+      </Options>
+    </Linking>
+  </CompilerOptions>
+</CONFIG>

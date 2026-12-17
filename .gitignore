@@ -1,0 +1,32 @@
+# Build output
+/bin/
+/dist/
+/lib/
+/agneta.res
+/src/phoneapp.r*
+*.lps
+*.dbg
+*.ppu
+*.o
+*.or
+*.compiled
+link*.res
+backup/
+
+# The user's own data, kept beside the program
+*.agneta
+*.csv
+*.tmp
+/agneta
+/agneta.apk
+/vault.log*
+/vaultbackups/
+/vaultattachments/
+/phone.key
+/sessprops.xml
+
+# Kept on this machine
+/tools/
+/tests/
+/TODO*.md
+*SPEC*.md

@@ -1,0 +1,243 @@
+package us.tonystone.agneta
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.Intent
+import android.graphics.Typeface
+import android.os.Bundle
+import android.os.CancellationSignal
+import android.security.keystore.KeyPermanentlyInvalidatedException
+import android.text.InputType
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.View
+import android.view.WindowInsets
+import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
+import android.widget.EditText
+import android.widget.LinearLayout
+import kotlin.concurrent.thread
+
+/** A screen that shows what is in the vault: it asks for the finger or the password first. */
+abstract class OpenActivity : Activity() {
+    protected lateinit var store: Store
+    protected lateinit var root: LinearLayout
+    protected val pieces by lazy { Pieces(this) }
+    protected val dp get() = pieces::dp
+    protected var dialog: AlertDialog? = null
+    private var busy = false
+    private var busyText = ""
+    private var finger: CancellationSignal? = null
+    private var asked = false
+    private val arrived: () -> Unit = ::refresh
+    private val whenLocked: () -> Unit = { locked() }
+    private var isStarted = false
+    private var isOld = false
+    /** One that is out of sight waits until it is back. */
+    private val whenOpened: () -> Unit = { if (isStarted) show() else isOld = true }
+
+    /** Builds the screen, for a locked vault too. */
+    protected abstract fun show()
+    /** Vault.entries is new. */
+    protected abstract fun update()
+    /** There are no passwords on this phone. */
+    protected abstract fun noVault()
+    /** In sight again, with everything still there. */
+    protected open fun cameBack() = Unit
+
+    protected open fun locked() {
+        finger?.cancel()
+        busy = false
+        dialog?.dismiss()
+        hideKeyboard()
+        show()
+    }
+
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        store = Store(this)
+        Choices.load(this)
+        // no pictures of it in the list of recent apps
+        if (!BuildConfig.DEBUG) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        // nothing of it goes into the saved state either, which leaves the app
+        root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; fitsSystemWindows = true; isSaveFromParentEnabled = false }
+        setContentView(root)
+        Vault.onLock += whenLocked
+        Vault.onOpen += whenOpened
+        Vault.watchScreen(this)
+        // another app could lay its own text over a question
+        window.setHideOverlayWindows(true)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        Talks.onScreen++
+        isStarted = true
+        Vault.cameBack()
+        if (!Vault.exists(this)) return noVault()
+        Talks.vaultArrived = arrived
+        asked = false
+        // what was there a moment ago still is, at the same place
+        if (Vault.entries == null || root.childCount == 0 || isOld) show() else cameBack()
+        isOld = false
+        // something came while the app was out of sight
+        if (Vault.entries != null && Vault.receivedAt(this) != Vault.readAt) refresh()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (!isFinishing && Vault.entries == null && !asked && Talks.ask == null && store.opens(Vault.sealed(this)) != null) unlockWithFinger()
+    }
+
+    override fun onStop() {
+        Talks.onScreen--
+        isStarted = false
+        if (Talks.vaultArrived === arrived) Talks.vaultArrived = null  // the next screen is there first
+        finger?.cancel()
+        Vault.left()
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        dialog?.dismiss()
+        Vault.onLock -= whenLocked
+        Vault.onOpen -= whenOpened
+        super.onDestroy()
+    }
+
+    /** Takes over what the computer sent. */
+    private fun refresh() {
+        val stamp = Vault.receivedAt(this)
+        Vault.refresh(this) {
+            Vault.readAt = stamp
+            if (!isDestroyed) update()
+        }
+    }
+
+    /** Dialogs do not go with the page under them, so this one is kept to close it when Agneta locks. */
+    protected fun ask(question: AlertDialog.Builder) {
+        dialog?.dismiss()
+        dialog = question.create().also {
+            if (!BuildConfig.DEBUG) it.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            it.show()
+        }
+    }
+
+    // locked
+
+    protected fun showLocked(problem: String, typeAgain: Boolean = false) {
+        root.removeAllViews()
+        val screen = Screen(this)
+        root.addView(screen.view, LinearLayout.LayoutParams(MATCH, MATCH))
+        screen.title("Agneta")
+        if (busy) {
+            screen.view(UnlockView(pieces))
+            screen.text(busyText)
+            return
+        }
+        screen.text(if (problem != "") problem else "The vault is locked.")
+        if (store.opens(Vault.sealed(this)) != null) screen.button("Unlock with your fingerprint or face") { unlockWithFinger() }
+        val password = EditText(this).apply {
+            hint = "Master password"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            // Android gives password boxes a typewriter font otherwise
+            typeface = Typeface.DEFAULT
+            imeOptions = EditorInfo.IME_ACTION_GO or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+        }
+        fun go() {
+            val text = password.text.toString()
+            if (text != "") open("That is not the master password.", "Making the key from your password. It is slow on purpose, against guessing.") { Vault.readWithPassword(it, text) }
+        }
+        password.setOnEditorActionListener { _, _, _ -> go(); true }
+        screen.view(password)
+        screen.button("Unlock") { go() }
+        if (typeAgain) password.post {
+            password.requestFocus()
+            password.windowInsetsController?.show(WindowInsets.Type.ime())
+        }
+        if (Vault.wordsMade(this) != null) screen.button("Forgot it? Use the recovery words...") { MasterActivity.start(this, MasterActivity.Task.Recover) }
+        screen.button("Settings") { startActivity(Intent(this, SetupActivity::class.java)) }
+    }
+
+    private fun unlockWithFinger() {
+        if (busy) return
+        asked = true
+        val opener = store.opens(Vault.sealed(this)) ?: return
+        val cipher = try {
+            opener.cipherToRead()
+        } catch (_: KeyPermanentlyInvalidatedException) {
+            store.forget(opener)
+            showLocked("The fingerprints or faces on this phone changed, so Android threw the key away. Use the master password, and " +
+                if (opener is Store.Computer) "pair with the computer again." else "turn on your fingerprint or face again in the settings.")
+            return
+        }
+        finger = CancellationSignal().also {
+            askFinger(this, "Open your passwords", "", "", cipher, it) { unlocked, problem ->
+                if (unlocked == null) {
+                    if (Vault.entries == null && problem != "") showLocked(problem)
+                } else {
+                    val secret = opener.secret(unlocked)
+                    open("", "Opening the vault...") { data ->
+                        try {
+                            Vault.readWithSecret(data, opener.id, secret)
+                        } catch (e: WrongKeyException) {
+                            // a copy from before the finger was set up the last time
+                            if (opener is Store.Computer) throw e
+                            store.forget(opener)
+                            throw VaultException("Your fingerprint or face does not open this copy of the vault. Use the master password, and turn it on again in the settings.")
+                        } finally {
+                            secret.fill(0)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun open(wrong: String, doing: String, read: (ByteArray) -> Vault.Opened) {
+        busy = true
+        busyText = doing
+        val round = Vault.round
+        val stamp = Vault.receivedAt(this)
+        val attempt = ++Vault.tries
+        showLocked("")
+        thread(name = "open") {
+            val result = runCatching { read(Vault.sealed(this) ?: throw VaultException("The file with the passwords cannot be read.")) }
+            runOnUiThread {
+                // locked again while it was being opened, or tried again
+                if (round != Vault.round || attempt != Vault.tries) return@runOnUiThread
+                busy = false
+                result.onSuccess {
+                    Vault.readAt = stamp
+                    Vault.opened(it)
+                    if (Talks.onScreen == 0) Vault.left()
+                }.onFailure {
+                    val mistyped = wrong != "" && it is WrongKeyException
+                    showLocked(if (mistyped) wrong else it.message ?: "The passwords could not be opened.", mistyped)
+                }
+            }
+        }
+    }
+
+    // pieces of the screens
+
+    protected fun ripple() = obtainStyledAttributes(intArrayOf(android.R.attr.selectableItemBackground)).let { a -> a.getDrawable(0).also { a.recycle() } }
+
+    protected fun bar() = LinearLayout(this).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        minimumHeight = dp(56)
+        setPadding(dp(4), dp(4), dp(4), 0)
+    }.also { root.addView(it) }
+
+    /** With the way back and a title. */
+    protected fun bar(title: String) = bar().apply {
+        addView(pieces.icon(R.drawable.ui_back, "Back") { onBackPressed() })
+        addView(pieces.label(title, 20f, pieces.ink).apply { typeface = Typeface.DEFAULT_BOLD; maxLines = 6; ellipsize = TextUtils.TruncateAt.END },
+            LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = dp(8) })
+    }
+
+    protected fun hideKeyboard() {
+        currentFocus?.let { getSystemService(android.view.inputmethod.InputMethodManager::class.java).hideSoftInputFromWindow(it.windowToken, 0) }
+    }
+}

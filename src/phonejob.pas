@@ -1,0 +1,497 @@
+unit PhoneJob;
+
+{$mode ObjFPC}{$H+}
+
+// Asks the phone without holding up the window. The window looks at Step now
+// and then; Cancel ends the job at any point.
+
+interface
+
+uses
+  Classes, SysUtils, SyncObjs, SSockets, PhoneLink, BlueLink, PhoneNear, DiagLog;
+
+type
+  TPhoneStep = (psCalling, psNumber, psWaiting, psDone, psFailed);
+
+  { TPhoneJob }
+
+  TPhoneJob = class(TThread)
+  private
+    FLock: TCriticalSection;
+    FStream: TPhoneStream;
+    FAnswered: TEvent;
+    FConfirmed, FNoPhone, FNoRadio, FNear, FOver: boolean;
+    FStep: TPhoneStep;
+    FConnected: boolean;
+    FNumber, FProblem: string;
+  protected
+    FPhone: TPhone;
+    FSecret: TBytes;
+    procedure Execute; override;
+    procedure Work; virtual; abstract;
+    function Call(const Address: string; Service: TPhoneService = svTalk): boolean;
+    procedure HangUp;
+    procedure ShowNumber(const Value: string);
+    procedure SetStep(Value: TPhoneStep);
+    // Calls the phone. False when the job was ended meanwhile.
+    function Reached: boolean;
+  public
+    constructor Create(const APhone: TPhone);
+    destructor Destroy; override;
+    procedure Cancel;
+    // Instead of Free. A call to a phone that is away takes some seconds to
+    // end, and the window does not wait for it.
+    procedure Drop;
+    // The person compared the numbers, for a pairing.
+    procedure Confirm;
+    property Step: TPhoneStep read FStep;
+    // The line to the phone is open; it may still be agreeing on a key.
+    property Connected: boolean read FConnected;
+    // Both are there from the step on that shows them.
+    property Number: string read FNumber;
+    property Problem: string read FProblem;
+    // No phone is paired in the Bluetooth settings.
+    property NoPhone: boolean read FNoPhone;
+    // Nor is Bluetooth there: it is off, or missing.
+    property NoRadio: boolean read FNoRadio;
+    property Phone: TPhone read FPhone;
+    property Secret: TBytes read FSecret;
+  end;
+
+  { TUnlockJob }
+
+  // Secret is what opens the vault.
+  TUnlockJob = class(TPhoneJob)
+  protected
+    procedure Work; override;
+  end;
+
+  { TSendJob }
+
+  // Takes the vault file to the phone, or gets the one with changes from it.
+  TSendJob = class(TPhoneJob)
+  private
+    FVault, FMerged, FTheirs: TBytes;
+    FOutcome: TDelivery;
+    FAppVersion: string;
+    FAsksApp: boolean;
+  protected
+    procedure Work; override;
+  public
+    constructor Create(const APhone: TPhone; const AVault, AMerged: TBytes);
+    // For deChanges.
+    property Theirs: TBytes read FTheirs;
+    // The file that was offered to the phone.
+    property Vault: TBytes read FVault;
+    property Outcome: TDelivery read FOutcome;
+    // Of the app on the phone, or '' when the call did not get that far.
+    property AppVersion: string read FAppVersion;
+    // The person asked on the phone for a newer app.
+    property AsksApp: boolean read FAsksApp;
+  end;
+
+  { TAppJob }
+
+  // Takes a newer version of the app to the phone.
+  TAppJob = class(TPhoneJob)
+  private
+    FFileName, FVersion, FAppVersion: string;
+    FPercent: integer;
+    FSent: boolean;
+    procedure ShowProgress(Percent: integer);
+  protected
+    procedure Work; override;
+  public
+    constructor Create(const APhone: TPhone; const AFileName, AVersion: string);
+    property Percent: integer read FPercent;
+    // False when the phone has it already.
+    property Sent: boolean read FSent;
+    // What the phone had before, or '' when the call did not get that far.
+    property AppVersion: string read FAppVersion;
+  end;
+
+  { TNearJob }
+
+  // Keeps a line to the phone open, and is done when the phone went away.
+  TNearJob = class(TPhoneJob)
+  private
+    FWatch: TLeaveWatch;
+    FReason: string;
+    FHeld: boolean;
+    FNews: longint;
+    procedure Hold;
+  protected
+    procedure Work; override;
+  public
+    destructor Destroy; override;
+    // True once after something was changed on the phone.
+    function PhoneChanged: boolean;
+    property Held: boolean read FHeld;
+    // Once it is done: why the phone counts as gone.
+    property Reason: string read FReason;
+  end;
+
+  { TPairingJob }
+
+  // Looks for the app on the known phones until it is found. Phone and Secret
+  // are new then, and the phone has both. With the ID from before, it takes the
+  // place of the earlier connection.
+  TPairingJob = class(TPhoneJob)
+  private
+    FSaidNotWaiting: boolean;
+    function Pair(const Known: TKnownPhone): boolean;
+  protected
+    procedure Work; override;
+  end;
+
+implementation
+
+uses
+  StrUtils, VaultCrypt;
+
+function ComputerName: string;
+begin
+  Result := '';
+  {$IFDEF UNIX}
+  if FileExists('/etc/hostname') then
+    Result := Trim(BytesToText(ReadFileBytes('/etc/hostname')));
+  {$ENDIF}
+  if Result = '' then
+    Result := GetEnvironmentVariable('COMPUTERNAME');
+  if Result = '' then
+    Result := 'the computer';
+end;
+
+{ TPhoneJob }
+
+constructor TPhoneJob.Create(const APhone: TPhone);
+begin
+  FPhone := APhone;
+  FLock := TCriticalSection.Create;
+  FAnswered := TEvent.Create(nil, True, False, '');
+  inherited Create(False);
+end;
+
+destructor TPhoneJob.Destroy;
+begin
+  Cancel;
+  inherited Destroy;
+  if FSecret <> nil then
+    FillChar(FSecret[0], Length(FSecret), 0);
+  FStream.Free;
+  FAnswered.Free;
+  FLock.Free;
+end;
+
+procedure TPhoneJob.Execute;
+begin
+  try
+    Work;
+    if not Terminated then
+      SetStep(psDone);
+  except
+    on E: Exception do
+    begin
+      // the message may name the phone, so only what kind of fault it was
+      DiagFmt('Phone: %s stopped: %s.', [ClassName, E.ClassName]);
+      if E is EStreamError then
+        FProblem := 'The connection to the phone ended.'
+      else
+        FProblem := E.Message;
+      SetStep(psFailed);
+    end;
+  end;
+  HangUp;
+  FLock.Enter;
+  FOver := True;
+  FLock.Leave;
+end;
+
+function TPhoneJob.Call(const Address: string; Service: TPhoneService): boolean;
+var
+  Fresh: TPhoneStream;
+begin
+  HangUp;
+  Fresh := CallPhone(Address, Service, FNear);
+  FLock.Enter;
+  try
+    FStream := Fresh;
+    if Terminated and (FStream <> nil) then
+      FStream.Wake;
+  finally
+    FLock.Leave;
+  end;
+  Result := Fresh <> nil;
+  WriteBarrier;
+  FConnected := Result;
+end;
+
+procedure TPhoneJob.HangUp;
+begin
+  FLock.Enter;
+  try
+    FreeAndNil(FStream);
+  finally
+    FLock.Leave;
+  end;
+end;
+
+procedure TPhoneJob.SetStep(Value: TPhoneStep);
+begin
+  WriteBarrier;
+  FStep := Value;
+end;
+
+procedure TPhoneJob.ShowNumber(const Value: string);
+begin
+  FNumber := Value;
+  SetStep(psNumber);
+end;
+
+function TPhoneJob.Reached: boolean;
+begin
+  if not Call(FPhone.Address) and not Terminated then
+    raise EPhone.CreateFmt('%s was not reached. Is it near, with Bluetooth on?', [FPhone.Name]);
+  Result := not Terminated;
+end;
+
+procedure TPhoneJob.Cancel;
+begin
+  Terminate;
+  FLock.Enter;
+  try
+    if FStream <> nil then
+      FStream.Wake;
+  finally
+    FLock.Leave;
+  end;
+  FAnswered.SetEvent;
+end;
+
+procedure TPhoneJob.Drop;
+var
+  Over: boolean;
+begin
+  if Self = nil then
+    Exit;
+  Cancel;
+  FLock.Enter;
+  Over := FOver;
+  if not Over then
+    FreeOnTerminate := True;
+  FLock.Leave;
+  if Over then
+    Free;
+end;
+
+procedure TPhoneJob.Confirm;
+begin
+  FConfirmed := True;
+  FAnswered.SetEvent;
+end;
+
+{ TUnlockJob }
+
+procedure TUnlockJob.Work;
+var
+  Request: TPhoneRequest;
+begin
+  if not Reached then
+    Exit;
+  Request := TPhoneRequest.Create(FPhone);
+  try
+    ShowNumber(Request.Number);
+    FSecret := Request.Ask(FStream);
+  finally
+    Request.Free;
+  end;
+end;
+
+{ TSendJob }
+
+constructor TSendJob.Create(const APhone: TPhone; const AVault, AMerged: TBytes);
+begin
+  FVault := AVault;
+  FMerged := AMerged;
+  inherited Create(APhone);
+end;
+
+procedure TSendJob.Work;
+begin
+  if Reached then
+    FOutcome := SendVault(FStream, FPhone, FVault, FMerged, FTheirs, FAppVersion, FAsksApp);
+end;
+
+{ TAppJob }
+
+constructor TAppJob.Create(const APhone: TPhone; const AFileName, AVersion: string);
+begin
+  FFileName := AFileName;
+  FVersion := AVersion;
+  inherited Create(APhone);
+end;
+
+procedure TAppJob.ShowProgress(Percent: integer);
+begin
+  FPercent := Percent;
+end;
+
+procedure TAppJob.Work;
+var
+  App: TBytes;
+begin
+  App := ReadFileBytes(FFileName);
+  if Reached then
+    FSent := SendApp(FStream, FPhone, App, FVersion, @ShowProgress, FAppVersion);
+end;
+
+{ TNearJob }
+
+destructor TNearJob.Destroy;
+begin
+  inherited Destroy;
+  FWatch.Free;
+end;
+
+function TNearJob.PhoneChanged: boolean;
+begin
+  Result := InterlockedExchange(FNews, 0) <> 0;
+end;
+
+// Returns when the line ends.
+procedure TNearJob.Hold;
+const
+  LookEvery = 2000;
+var
+  Line: TPhoneLine;
+  Level: integer;
+  Since: QWord;
+begin
+  Line := TPhoneLine.Create(FStream, FPhone);
+  Since := GetTickCount64;
+  try
+    FWatch.Here;
+    FHeld := True;
+    Diag('Phone: the line is held.');
+    while not Terminated and (FWatch.Gone(GetTickCount64) = '') do
+      if FStream.HasNews(LookEvery) then
+        case Line.News of
+          'walking': FWatch.Walking(GetTickCount64);
+          'changed': InterlockedExchange(FNews, 1);
+        end
+      else if PhoneSignal(FPhone.Address, Level) then
+        FWatch.Signal(Level, GetTickCount64);
+    FReason := FWatch.Gone(GetTickCount64);
+  finally
+    FHeld := False;
+    Line.Free;
+    DiagFmt('Phone: the line ended after %d s%s.', [(GetTickCount64 - Since) div 1000, IfThen(FReason <> '', ': ' + FReason, IfThen(Terminated, ', closed here', ''))]);
+  end;
+end;
+
+procedure TNearJob.Work;
+const
+  AppMissing = 10 * 60000;
+  NotYetHere = 2 * 60000;
+  Soon = 2000;
+var
+  Pause: integer;
+begin
+  FWatch := TLeaveWatch.Create;
+  while not Terminated do
+  begin
+    Pause := Soon;
+    try
+      if Call(FPhone.Address, svHold) and not Terminated then
+        Hold
+      else if FNear then
+      begin
+        Diag('Phone: it answers, but its Agneta does not; again in 10 minutes.');
+        Pause := AppMissing;
+      end;
+    except
+      on E: EStreamError do
+        Diag('Phone: the line broke: ' + E.Message);
+      on E: EPhone do
+      begin
+        Diag('Phone: ' + E.Message);
+        Pause := AppMissing;
+      end;
+    end;
+    HangUp;
+    if Terminated or (FReason <> '') then
+      Exit;
+    // when the phone itself answers, only its Agneta is not running
+    if Pause = AppMissing then
+      FWatch.Here
+    else
+      FWatch.Lost(GetTickCount64);
+    FReason := FWatch.Gone(GetTickCount64);
+    if FReason <> '' then
+      Exit;
+    if not FWatch.Seen then
+      Pause := NotYetHere;
+    FAnswered.WaitFor(Pause);
+  end;
+end;
+
+{ TPairingJob }
+
+procedure TPairingJob.Work;
+var
+  Known: TKnownPhones;
+  I: integer;
+begin
+  while not Terminated do
+  begin
+    Known := KnownPhones;
+    FNoPhone := Length(Known) = 0;
+    FNoRadio := FNoPhone and not BluetoothWorks;
+    for I := 0 to High(Known) do
+      if not Terminated and Pair(Known[I]) then
+        Exit;
+    FAnswered.WaitFor(1500);
+  end;
+end;
+
+// False when Agneta does not wait for a computer there.
+function TPairingJob.Pair(const Known: TKnownPhone): boolean;
+var
+  Pairing: TPairing;
+begin
+  Result := False;
+  if not Call(Known.Address) or Terminated then
+    Exit;
+  try
+    Pairing := TPairing.Create(FStream, ComputerName);
+  except
+    on EStreamError do
+    begin
+      if not FSaidNotWaiting then
+        Diag('Phone: its Agneta does not wait for a computer.');
+      FSaidNotWaiting := True;
+      Exit;
+    end;
+  end;
+  Diag('Phone: pairing; the number is shown.');
+  try
+    if FPhone.ID = nil then
+      FPhone.ID := RandomBytes(16);
+    FPhone.Name := Pairing.PhoneName;
+    FPhone.Address := Known.Address;
+    FSecret := RandomBytes(32);
+    ShowNumber(Pairing.Number);
+    FAnswered.WaitFor(INFINITE);
+    if Terminated or not FConfirmed then
+      Exit;
+    SetStep(psWaiting);
+    Pairing.SendSecret(FPhone.ID, FSecret);
+    FPhone.ChannelKey := Pairing.ChannelKey;
+    Diag('Phone: paired; the phone stored the secret.');
+    Result := True;
+  finally
+    Pairing.Free;
+  end;
+end;
+
+end.

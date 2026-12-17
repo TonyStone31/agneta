@@ -1,0 +1,194 @@
+object frmPhoneWin: TfrmPhoneWin
+  Left = 10
+  Height = 640
+  Top = 10
+  Width = 420
+  BorderIcons = [biSystemMenu]
+  Caption = 'Phone'
+  ClientHeight = 640
+  ClientWidth = 420
+  Constraints.MinHeight = 560
+  Constraints.MinWidth = 360
+  DesignTimePPI = 96
+  KeyPreview = True
+  Position = poOwnerFormCenter
+  LCLVersion = '4.99.0.0'
+  OnKeyDown = FormKeyDown
+  object lblAppHead: TLabel
+    Left = 16
+    Height = 20
+    Top = 16
+    Width = 388
+    Align = alTop
+    BorderSpacing.Left = 16
+    BorderSpacing.Top = 16
+    BorderSpacing.Right = 16
+    Caption = '1. The app'
+    Font.Height = -17
+    Font.Style = [fsBold]
+    ParentFont = False
+    ShowAccelChar = False
+    WordWrap = True
+  end
+  object lblApp: TLabel
+    Left = 16
+    Height = 20
+    Top = 44
+    Width = 388
+    Align = alTop
+    BorderSpacing.Left = 16
+    BorderSpacing.Top = 6
+    BorderSpacing.Right = 16
+    Caption = ''
+    ShowAccelChar = False
+    WordWrap = True
+  end
+  object btnUpdate: TButton
+    Left = 16
+    Height = 40
+    Top = 72
+    Width = 388
+    Align = alTop
+    BorderSpacing.Left = 16
+    BorderSpacing.Top = 10
+    BorderSpacing.Right = 16
+    Caption = 'Send the update to the phone'
+    TabOrder = 0
+    Visible = False
+  end
+  object btnApp: TButton
+    Left = 16
+    Height = 40
+    Top = 74
+    Width = 388
+    Align = alTop
+    BorderSpacing.Left = 16
+    BorderSpacing.Top = 10
+    BorderSpacing.Right = 16
+    Caption = 'Get the app with a QR code...'
+    TabOrder = 1
+  end
+  object lblPhoneHead: TLabel
+    Left = 16
+    Height = 20
+    Top = 138
+    Width = 388
+    Align = alTop
+    BorderSpacing.Left = 16
+    BorderSpacing.Top = 24
+    BorderSpacing.Right = 16
+    Caption = '2. Connection'
+    Font.Height = -17
+    Font.Style = [fsBold]
+    ParentFont = False
+    ShowAccelChar = False
+    WordWrap = True
+  end
+  object lblPhone: TLabel
+    Left = 16
+    Height = 20
+    Top = 166
+    Width = 388
+    Align = alTop
+    BorderSpacing.Left = 16
+    BorderSpacing.Top = 6
+    BorderSpacing.Right = 16
+    Caption = ''
+    ShowAccelChar = False
+    WordWrap = True
+  end
+  object btnConnect: TButton
+    Left = 16
+    Height = 40
+    Top = 196
+    Width = 388
+    Align = alTop
+    BorderSpacing.Left = 16
+    BorderSpacing.Top = 10
+    BorderSpacing.Right = 16
+    Caption = 'Connect a phone...'
+    TabOrder = 3
+  end
+  object btnForget: TButton
+    Left = 16
+    Height = 40
+    Top = 246
+    Width = 388
+    Align = alTop
+    BorderSpacing.Left = 16
+    BorderSpacing.Top = 10
+    BorderSpacing.Right = 16
+    Caption = 'Forget the phone...'
+    Visible = False
+    TabOrder = 4
+  end
+  object chkUnlocks: TCheckBox
+    Left = 16
+    Height = 24
+    Top = 296
+    Width = 388
+    Align = alTop
+    BorderSpacing.Left = 16
+    BorderSpacing.Top = 10
+    BorderSpacing.Right = 16
+    Caption = 'Unlock this computer with the phone'
+    Checked = True
+    State = cbChecked
+    TabOrder = 2
+  end
+  object lblSyncHead: TLabel
+    Left = 16
+    Height = 20
+    Top = 346
+    Width = 388
+    Align = alTop
+    BorderSpacing.Left = 16
+    BorderSpacing.Top = 24
+    BorderSpacing.Right = 16
+    Caption = '3. Passwords'
+    Font.Height = -17
+    Font.Style = [fsBold]
+    ParentFont = False
+    ShowAccelChar = False
+    WordWrap = True
+  end
+  object lblSync: TLabel
+    Left = 16
+    Height = 20
+    Top = 374
+    Width = 388
+    Align = alTop
+    BorderSpacing.Left = 16
+    BorderSpacing.Top = 6
+    BorderSpacing.Right = 16
+    Caption = ''
+    ShowAccelChar = False
+    WordWrap = True
+  end
+  object chkSyncs: TCheckBox
+    Left = 16
+    Height = 24
+    Top = 404
+    Width = 388
+    Align = alTop
+    BorderSpacing.Left = 16
+    BorderSpacing.Top = 10
+    BorderSpacing.Right = 16
+    Caption = 'Keep the passwords on both the same'
+    Checked = True
+    State = cbChecked
+    TabOrder = 5
+  end
+  object btnSync: TButton
+    Left = 16
+    Height = 40
+    Top = 438
+    Width = 388
+    Align = alTop
+    BorderSpacing.Left = 16
+    BorderSpacing.Top = 10
+    BorderSpacing.Right = 16
+    Caption = 'Sync now'
+    TabOrder = 6
+  end
+end

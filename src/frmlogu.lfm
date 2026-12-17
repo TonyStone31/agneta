@@ -1,0 +1,32 @@
+object frmLog: TfrmLog
+  Left = 10
+  Height = 640
+  Top = 10
+  Width = 480
+  BorderIcons = [biSystemMenu]
+  Caption = 'Log'
+  ClientHeight = 640
+  ClientWidth = 480
+  Constraints.MinHeight = 300
+  Constraints.MinWidth = 320
+  DesignTimePPI = 96
+  KeyPreview = True
+  Position = poOwnerFormCenter
+  LCLVersion = '4.99.0.0'
+  OnKeyDown = FormKeyDown
+  object pgLog: TInkPage
+    Left = 0
+    Height = 640
+    Top = 0
+    Width = 480
+    Align = alClient
+    Color = clWindow
+    ParentColor = False
+    StyleSheet.Strings = (
+      'body { margin: 0 14px 12px 14px; font-size: 90% }'
+      'h3 { font-size: 110%; margin: 14px 0 4px 0 }'
+      'p { margin: 0 0 5px 0 }'
+    )
+    TabOrder = 0
+  end
+end

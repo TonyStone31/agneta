@@ -1,0 +1,792 @@
+library agnetavault;
+
+{$mode ObjFPC}{$H+}
+
+// The vault code of the desktop for the phone app. Vault.kt has the other
+// side; it lets one thread in at a time.
+
+uses
+  ClpIIesEngine, // first, as another unit spells it in a way Linux does not find
+  Classes,
+  SysUtils,
+  jni,
+  VaultCrypt,
+  VaultStore,
+  OneTimeCode,
+  PayCards,
+  RecoveryWords,
+  PasswordAudit,
+  QRRead,
+  LastPassImport,
+  LastPassNotes,
+  CoreProcs,
+  QuantumKeys,
+  SiteMatch;
+
+  function FromJava(Env: PJNIEnv; A: jbyteArray): TBytes;
+  begin
+    Result := nil;
+    SetLength(Result, Env^^.GetArrayLength(Env, A));
+    if Length(Result) > 0 then
+      Env^^.GetByteArrayRegion(Env, A, 0, Length(Result), @Result[0]);
+  end;
+
+  function ToJava(Env: PJNIEnv; const B: TBytes): jbyteArray;
+  begin
+    Result := Env^^.NewByteArray(Env, Length(B));
+    if (Result <> nil) and (Length(B) > 0) then
+      Env^^.SetByteArrayRegion(Env, Result, 0, Length(B), @B[0]);
+  end;
+
+  procedure Wipe(var B: TBytes);
+  begin
+    if Length(B) > 0 then
+      FillChar(B[0], Length(B), 0);
+  end;
+
+  // The message reaches Kotlin as a VaultException, a wrong password or key as
+  // a WrongKeyException.
+  procedure Fail(Env: PJNIEnv; E: Exception);
+  var
+    Kind: jclass;
+    Text: string;
+  begin
+    Text := E.Message;
+    if E is EOutOfMemory then
+      Text := 'The phone does not have enough free memory for this right now. Close other apps and try again.';
+    if E is EVaultLocked then
+      Kind := Env^^.FindClass(Env, 'us/tonystone/agneta/WrongKeyException')
+    else
+      Kind := Env^^.FindClass(Env, 'us/tonystone/agneta/VaultException');
+    if Kind <> nil then
+      Env^^.ThrowNew(Env, Kind, PChar(Text));
+  end;
+
+  // The key to the entries, for what the phone keeps behind the finger.
+  function KeyWithSecret(Env: PJNIEnv; This: jobject; AFile, AnID, ASecret: jbyteArray): jbyteArray; cdecl;
+  var
+    ID, Secret: TBytes;
+    Lock: TVaultLock;
+    I, Own: integer;
+  begin
+    Result := nil;
+    Lock := Default(TVaultLock);
+    Secret := nil;
+    try
+      try
+        ID := FromJava(Env, AnID);
+        Secret := FromJava(Env, ASecret);
+        Lock := ReadLock(FromJava(Env, AFile));
+        Own := -1;
+        for I := 0 to High(Lock.Keys) do
+          if (Lock.Keys[I].Kind = kkPhone) and SameBytes(Lock.Keys[I].Credential, ID) then
+            Own := I;
+        if Own < 0 then
+          raise EVaultLocked.Create('These passwords came before the phone was paired again. Let the computer send them once more, or use the master password.');
+        UnlockWithKey(Lock, Own, Secret);
+        Result := ToJava(Env, Lock.DataKey);
+      finally
+        Wipe(Secret);
+        Wipe(Lock.DataKey);
+      end;
+    except
+      on E: Exception do
+        Fail(Env, E);
+    end;
+  end;
+
+  function KeyWithPassword(Env: PJNIEnv; This: jobject; AFile, APassword: jbyteArray): jbyteArray; cdecl;
+  var
+    Password: TBytes;
+    Lock: TVaultLock;
+  begin
+    Result := nil;
+    Lock := Default(TVaultLock);
+    Password := nil;
+    try
+      try
+        Password := FromJava(Env, APassword);
+        Lock := ReadLock(FromJava(Env, AFile));
+        UnlockWithPassword(Lock, BytesToText(Password));
+        Result := ToJava(Env, Lock.DataKey);
+      finally
+        Wipe(Password);
+        Wipe(Lock.DataKey);
+      end;
+    except
+      on E: Exception do
+        Fail(Env, E);
+    end;
+  end;
+
+  // The entries as JSON.
+  function Open(Env: PJNIEnv; This: jobject; AFile, AKey: jbyteArray): jbyteArray; cdecl;
+  var
+    Data, Plain: TBytes;
+    Lock: TVaultLock;
+  begin
+    Result := nil;
+    Lock := Default(TVaultLock);
+    Plain := nil;
+    try
+      try
+        Data := FromJava(Env, AFile);
+        Lock := ReadLock(Data);
+        Lock.DataKey := FromJava(Env, AKey);
+        Plain := OpenVault(Data, Lock);
+        Result := ToJava(Env, Plain);
+      finally
+        Wipe(Plain);
+        Wipe(Lock.DataKey);
+      end;
+    except
+      on E: Exception do
+        Fail(Env, E);
+    end;
+  end;
+
+  // The file with one entry changed; TVault.ApplyChange says what Json has.
+  function Changed(Env: PJNIEnv; This: jobject; AFile, AKey, Json: jbyteArray): jbyteArray; cdecl;
+  var
+    Data, Text: TBytes;
+    Lock: TVaultLock;
+    Vault: TVault;
+  begin
+    Result := nil;
+    Lock := Default(TVaultLock);
+    Text := nil;
+    Vault := TVault.Create('');
+    try
+      try
+        Data := FromJava(Env, AFile);
+        Text := FromJava(Env, Json);
+        Lock.DataKey := FromJava(Env, AKey);
+        Vault.Lock := Lock;
+        Vault.TakeSealed(Data, '');
+        Vault.ApplyChange(BytesToText(Text));
+        Result := ToJava(Env, Vault.Sealed);
+      finally
+        Vault.WipeKey;
+        Vault.Free;
+        Wipe(Text);
+        Wipe(Lock.DataKey);
+      end;
+    except
+      on E: Exception do
+        Fail(Env, E);
+    end;
+  end;
+
+  // The file with a way in for one more computer: its ID and secret, which
+  // seal the key that is given, as the master password would.
+  function WithComputer(Env: PJNIEnv; This: jobject; AFile, AKey, AnID, ASecret: jbyteArray): jbyteArray; cdecl;
+  var
+    Data, Secret: TBytes;
+    Lock: TVaultLock;
+    Vault: TVault;
+  begin
+    Result := nil;
+    Lock := Default(TVaultLock);
+    Secret := nil;
+    Vault := TVault.Create('');
+    try
+      try
+        Data := FromJava(Env, AFile);
+        Secret := FromJava(Env, ASecret);
+        Lock.DataKey := FromJava(Env, AKey);
+        Vault.Lock := Lock;
+        // raises when the key is not the one of this file
+        Vault.TakeSealed(Data, '');
+        Lock := Vault.Lock;
+        AddSecurityKey(Lock, FromJava(Env, AnID), Secret, kkPhone);
+        Vault.Lock := Lock;
+        Result := ToJava(Env, Vault.Sealed);
+      finally
+        Vault.WipeKey;
+        Vault.Free;
+        Wipe(Secret);
+        Wipe(Lock.DataKey);
+      end;
+    except
+      on E: Exception do
+        Fail(Env, E);
+    end;
+  end;
+
+  // The vault in a file that is opened with the key. WipeKey comes before Free.
+  function VaultIn(const Data, Key: TBytes): TVault;
+  var
+    Lock: TVaultLock;
+  begin
+    Lock := Default(TVaultLock);
+    Lock.DataKey := Key;
+    Result := TVault.Create('');
+    try
+      Result.Lock := Lock;
+      // raises when the key is not the one of this file
+      Result.TakeSealed(Data, '');
+    except
+      Result.Free;
+      raise;
+    end;
+  end;
+
+  // A vault with nothing in it: its key, 32 bytes, and the file.
+  function NewVault(Env: PJNIEnv; This: jobject; APassword: jbyteArray): jbyteArray; cdecl;
+  var
+    Password, Both: TBytes;
+    Vault: TVault;
+  begin
+    Result := nil;
+    Password := nil;
+    Both := nil;
+    Vault := TVault.Create('');
+    try
+      try
+        Password := FromJava(Env, APassword);
+        Vault.Password := BytesToText(Password);
+        Vault.Revision := 1;
+        Both := Concat(Vault.Lock.DataKey, Vault.Sealed);
+        Result := ToJava(Env, Both);
+      finally
+        Wipe(Password);
+        Wipe(Both);
+        Vault.WipeKey;
+        Vault.Free;
+      end;
+    except
+      on E: Exception do
+        Fail(Env, E);
+    end;
+  end;
+
+  // The same vault under a new master password and a new key, again the key
+  // and the file. No computer, finger or recovery words open it then.
+  function WithMaster(Env: PJNIEnv; This: jobject; AFile, AKey, APassword: jbyteArray): jbyteArray; cdecl;
+  var
+    Key, Password, Both: TBytes;
+    Lock: TVaultLock;
+    Vault: TVault;
+    HadWords: boolean;
+  begin
+    Result := nil;
+    Key := nil;
+    Password := nil;
+    Both := nil;
+    Vault := nil;
+    try
+      try
+        Key := FromJava(Env, AKey);
+        Password := FromJava(Env, APassword);
+        Vault := VaultIn(FromJava(Env, AFile), Key);
+        HadWords := RecoveryKeyIndex(Vault.Lock) >= 0;
+        Vault.Password := BytesToText(Password);
+        // else a computer brings the old ones back when it merges
+        if HadWords then
+        begin
+          Lock := Vault.Lock;
+          RemoveRecoveryWords(Lock);
+          Vault.Lock := Lock;
+        end;
+        Inc(Vault.Revision);
+        Both := Concat(Vault.Lock.DataKey, Vault.Sealed);
+        Result := ToJava(Env, Both);
+      finally
+        Wipe(Key);
+        Wipe(Password);
+        Wipe(Both);
+        if Vault <> nil then
+          Vault.WipeKey;
+        Vault.Free;
+      end;
+    except
+      on E: Exception do
+        Fail(Env, E);
+    end;
+  end;
+
+  // The file with the recovery words of this entropy, or without any for nil.
+  function WithWords(Env: PJNIEnv; This: jobject; AFile, AKey, AnEntropy: jbyteArray): jbyteArray; cdecl;
+  var
+    Key, Entropy: TBytes;
+    Lock: TVaultLock;
+    Vault: TVault;
+  begin
+    Result := nil;
+    Key := nil;
+    Entropy := nil;
+    Vault := nil;
+    try
+      try
+        Key := FromJava(Env, AKey);
+        Vault := VaultIn(FromJava(Env, AFile), Key);
+        Lock := Vault.Lock;
+        if AnEntropy = nil then
+          RemoveRecoveryWords(Lock)
+        else
+        begin
+          Entropy := FromJava(Env, AnEntropy);
+          SetRecoveryWords(Lock, Entropy);
+        end;
+        Vault.Lock := Lock;
+        Inc(Vault.Revision);
+        Result := ToJava(Env, Vault.Sealed);
+      finally
+        Wipe(Key);
+        Wipe(Entropy);
+        if Vault <> nil then
+          Vault.WipeKey;
+        Vault.Free;
+      end;
+    except
+      on E: Exception do
+        Fail(Env, E);
+    end;
+  end;
+
+  // The 24 words of 32 random bytes, with spaces between them.
+  function WordsOf(Env: PJNIEnv; This: jobject; AnEntropy: jbyteArray): jbyteArray; cdecl;
+  var
+    Entropy, Text: TBytes;
+  begin
+    Result := nil;
+    Entropy := nil;
+    Text := nil;
+    try
+      try
+        Entropy := FromJava(Env, AnEntropy);
+        Text := BytesOf(string.Join(' ', EntropyToWords(Entropy)));
+        Result := ToJava(Env, Text);
+      finally
+        Wipe(Entropy);
+        Wipe(Text);
+      end;
+    except
+      on E: Exception do
+        Fail(Env, E);
+    end;
+  end;
+
+  function WholeWord(Env: PJNIEnv; This: jobject; AWord: jbyteArray): jbyteArray; cdecl;
+  begin
+    Result := nil;
+    try
+      Result := ToJava(Env, BytesOf(CompleteWord(BytesToText(FromJava(Env, AWord)))));
+    except
+      on E: Exception do
+        Fail(Env, E);
+    end;
+  end;
+
+  // The key from the words as somebody typed them.
+  function KeyWithWords(Env: PJNIEnv; This: jobject; AFile, AText: jbyteArray): jbyteArray; cdecl;
+  var
+    Text, Entropy: TBytes;
+    Lock: TVaultLock;
+    Index: integer;
+    Problem: string;
+  begin
+    Result := nil;
+    Lock := Default(TVaultLock);
+    Text := nil;
+    Entropy := nil;
+    try
+      try
+        Text := FromJava(Env, AText);
+        if not ReadRecoveryWords(BytesToText(Text), Entropy, Problem) then
+          raise EVaultError.Create(Problem);
+        Lock := ReadLock(FromJava(Env, AFile));
+        Index := RecoveryKeyIndex(Lock);
+        if Index < 0 then
+          raise EVaultError.Create('This vault has no recovery words any more.');
+        try
+          UnlockWithKey(Lock, Index, RecoverySecret(Entropy));
+        except
+          on EVaultLocked do
+            raise EVaultLocked.Create('These words do not open this vault. They may be older ones that were replaced.');
+        end;
+        Result := ToJava(Env, Lock.DataKey);
+      finally
+        Wipe(Text);
+        Wipe(Entropy);
+        Wipe(Lock.DataKey);
+      end;
+    except
+      on E: Exception do
+        Fail(Env, E);
+    end;
+  end;
+
+  // Tells one lock from another without opening it: two vaults never have the
+  // same, nor has one from before and after a new master password.
+  function LockMark(Env: PJNIEnv; This: jobject; AFile: jbyteArray): jbyteArray; cdecl;
+  begin
+    Result := nil;
+    try
+      Result := ToJava(Env, BytesOf(BytesToHex(ReadLock(FromJava(Env, AFile)).KeySalt)));
+    except
+      on E: Exception do
+        Fail(Env, E);
+    end;
+  end;
+
+  // For the meter, in lines: 0 to 100, the word for it, the power of two, and
+  // how long 1000 graphics cards guess with Argon2id and with plain SHA-256.
+  function Strength(Env: PJNIEnv; This: jobject; APassword: jbyteArray): jbyteArray; cdecl;
+  const
+    // as in frmnewmasterpasswordu.pas
+    Cards = 1000;
+    CardGuesses = 250;
+    PlainGuesses = 2.2E10;
+  var
+    Password: TBytes;
+    Text: string;
+    Score, Bits: extended;
+  begin
+    Result := nil;
+    Password := nil;
+    try
+      try
+        Password := FromJava(Env, APassword);
+        Text := BytesToText(Password);
+        Score := CalculatePasswordStrength(Text);
+        Bits := GuessBits(Text);
+        Result := ToJava(Env, BytesOf(string.Join(#10, [IntToStr(Round(Score)), PasswordStrengthLabel(Score), IntToStr(Trunc(Bits)),
+          GuessTime(Bits, Cards * CardGuesses), GuessTime(Bits, Cards * PlainGuesses)])));
+      finally
+        Wipe(Password);
+      end;
+    except
+      on E: Exception do
+        Fail(Env, E);
+    end;
+  end;
+
+  // "123456 17 30": the code, the seconds it has left and how long one lasts. Empty for a secret that
+  // is none.
+  function Code(Env: PJNIEnv; This: jobject; ASecret: jbyteArray; Time: jlong): jbyteArray; cdecl;
+  var
+    Setup: TCodeSetup;
+    Secret: TBytes;
+    Answer: string;
+  begin
+    Result := nil;
+    Answer := '';
+    Secret := nil;
+    Setup := Default(TCodeSetup);
+    try
+      try
+        Secret := FromJava(Env, ASecret);
+        if ReadCodeSetup(BytesToText(Secret), Setup) then
+          Answer := CodeAt(Setup, Time) + ' ' + IntToStr(SecondsLeft(Setup, Time)) + ' ' + IntToStr(Setup.Period);
+      finally
+        Wipe(Secret);
+        Wipe(Setup.Secret);
+      end;
+      Result := ToJava(Env, BytesOf(Answer));
+    except
+      on E: Exception do
+        Fail(Env, E);
+    end;
+  end;
+
+  // From the desktop's generator. Choices has a bit for each of its boxes:
+  // upper case, lower case, numbers, symbols, twice, and without look-alikes.
+  function NewPassword(Env: PJNIEnv; This: jobject; Length: jint; Choices: jint; ASymbols: jbyteArray): jbyteArray; cdecl;
+
+    function Chosen(Bit: integer): boolean;
+    begin
+      Result := (Choices shr Bit) and 1 = 1;
+    end;
+
+  begin
+    Result := nil;
+    try
+      Result := ToJava(Env, BytesOf(CreateRandomPassword(BytesToText(FromJava(Env, ASymbols)), Length, Chosen(4), Chosen(3), Chosen(2), Chosen(0), Chosen(1), Chosen(5))));
+    except
+      on E: Exception do
+        Fail(Env, E);
+    end;
+  end;
+
+  // The passwords that deserve a change, the most pressing first: a line for
+  // each with the ID, a space, and what is the matter.
+  function Audit(Env: PJNIEnv; This: jobject; AFile, AKey: jbyteArray; Days: jint): jbyteArray; cdecl;
+  var
+    Key: TBytes;
+    Vault: TVault;
+    Item: TAuditItem;
+    Text: string;
+  begin
+    Result := nil;
+    Key := nil;
+    Vault := nil;
+    try
+      try
+        Key := FromJava(Env, AKey);
+        Vault := VaultIn(FromJava(Env, AFile), Key);
+        Text := '';
+        for Item in AuditPasswords(Vault, Days) do
+          Text := Text + Item.Entry.ID + ' ' + DescribeAudit(Item) + #10;
+        Result := ToJava(Env, BytesOf(Text));
+      finally
+        Wipe(Key);
+        if Vault <> nil then
+          Vault.WipeKey;
+        Vault.Free;
+      end;
+    except
+      on E: Exception do
+        Fail(Env, E);
+    end;
+  end;
+
+  // The setups for one-time codes in the QR codes of a picture, one a line.
+  // Gray has a byte for each point. Raises when there is another QR code, as
+  // that is worth a word.
+  function ScanCodes(Env: PJNIEnv; This: jobject; AGray: jbyteArray; Width, Height: jint): jbyteArray; cdecl;
+  var
+    Gray: TBytes;
+    Seen: TStringArray;
+    Found: TCodeLabels;
+    Item: TCodeLabel;
+    Skipped: integer;
+    Text: string;
+  begin
+    Result := nil;
+    Gray := nil;
+    try
+      try
+        Gray := FromJava(Env, AGray);
+        if (Width <= 0) or (Height <= 0) or (int64(Width) * Height <> Length(Gray)) then
+          raise EVaultError.Create('The picture cannot be read.');
+        Seen := ReadQRCodes(Gray, Width, Height);
+        Found := ReadCodeList(string.Join(#10, Seen), Skipped);
+        if (Seen <> nil) and (Found = nil) then
+          if Skipped > 0 then
+            raise EVaultError.Create('This kind of code is not one Agneta can make.')
+          else
+            raise EVaultError.Create('This QR code is not for one-time codes.');
+        Text := '';
+        for Item in Found do
+          Text := Text + Item.Setup + #10;
+        Result := ToJava(Env, BytesOf(Text));
+      finally
+        Wipe(Gray);
+      end;
+    except
+      on E: Exception do
+        Fail(Env, E);
+    end;
+  end;
+
+  // What is in a LastPass export, in lines: logins, notes, and 1 when some text
+  // has characters written like &amp;.
+  function ExportFacts(Env: PJNIEnv; This: jobject; AnExport: jbyteArray): jbyteArray; cdecl;
+  var
+    Source: TBytes;
+    Import: TLastPassImport;
+  begin
+    Result := nil;
+    Source := nil;
+    Import := TLastPassImport.Create;
+    try
+      try
+        Source := FromJava(Env, AnExport);
+        Import.ReadText(BytesToText(Source));
+        Result := ToJava(Env, BytesOf(string.Join(#10, [IntToStr(Import.Count - Import.NoteCount), IntToStr(Import.NoteCount), IntToStr(Ord(Import.HasEntities))])));
+      finally
+        Wipe(Source);
+        Import.Free;
+      end;
+    except
+      on E: Exception do
+        Fail(Env, E);
+    end;
+  end;
+
+  // Adds a LastPass export. The answer is a line with how many were added and how
+  // many notes are a card or an address, the rows that deserve a look, an empty
+  // line, and the file. It was opened again
+  // and compared with the export field by field; a difference raises.
+  function WithExport(Env: PJNIEnv; This: jobject; AFile, AKey, AnExport: jbyteArray; Decode: jboolean): jbyteArray; cdecl;
+  var
+    Key, Source, Data: TBytes;
+    Vault, Check: TVault;
+    Import: TLastPassImport;
+    Differences: TStringList;
+    Added: integer;
+  begin
+    Result := nil;
+    Key := nil;
+    Source := nil;
+    Vault := nil;
+    Check := nil;
+    Import := TLastPassImport.Create;
+    Differences := TStringList.Create;
+    try
+      try
+        Key := FromJava(Env, AKey);
+        Source := FromJava(Env, AnExport);
+        Vault := VaultIn(FromJava(Env, AFile), Key);
+        Import.ReadText(BytesToText(Source));
+        Import.DecodeEntities := Decode <> 0;
+        Added := Import.AddTo(Vault, Vault.LiveCount > 0);
+        Inc(Vault.Revision);
+        Data := Vault.Sealed;
+        Check := VaultIn(Data, Key);
+        Import.Compare(Check, Differences);
+        if Differences.Count > 0 then
+          raise EVaultError.CreateFmt('%d entries do not match the export, so nothing was added. The first one: %s', [Differences.Count, Differences[0]]);
+        Result := ToJava(Env, Concat(BytesOf(IntToStr(Added) + ' ' + IntToStr(NotesToTurn(Check)) + #10 + StringReplace(Import.Warnings.Text,
+          LineEnding, #10, [rfReplaceAll]) + #10), Data));
+      finally
+        Wipe(Key);
+        Wipe(Source);
+        if Check <> nil then
+          Check.WipeKey;
+        Check.Free;
+        if Vault <> nil then
+          Vault.WipeKey;
+        Vault.Free;
+        Differences.Free;
+        Import.Free;
+      end;
+    except
+      on E: Exception do
+        Fail(Env, E);
+    end;
+  end;
+
+  // How well a login fits a page; sitematch.pas has the rules.
+  function Score(Env: PJNIEnv; This: jobject; APage, ASaved: jbyteArray): jint; cdecl;
+  begin
+    Result := 0;
+    try
+      Result := PhoneScore(BytesToText(FromJava(Env, APage)), BytesToText(FromJava(Env, ASaved)));
+    except
+      on E: Exception do
+        Fail(Env, E);
+    end;
+  end;
+
+  // Lines of text for a card number: the brand, 1 when it can be right, the
+  // number as it stands on the card, and the last four digits. Then for its
+  // date, in any way of writing it: yyyy-mm or nothing, mm/yy, 1 when expired.
+  function CardFacts(Env: PJNIEnv; This: jobject; ANumber, ADate: jbyteArray): jbyteArray; cdecl;
+  var
+    Number, Date, Stored: string;
+    Year, Month: integer;
+  begin
+    Result := nil;
+    try
+      Number := CardDigits(BytesToText(FromJava(Env, ANumber)));
+      Date := BytesToText(FromJava(Env, ADate));
+      Stored := '';
+      if ReadExpiry(Date, Year, Month) then
+        Stored := Format('%.4d-%.2d', [Year, Month]);
+      Result := ToJava(Env, BytesOf(string.Join(#10, [CardBrand(Number), IntToStr(Ord(CardNumberFits(Number))), CardGrouped(Number),
+        CardMasked(Number), Stored, ExpiryText(Date), IntToStr(Ord(CardExpired(Date, Now)))])));
+    except
+      on E: Exception do
+        Fail(Env, E);
+    end;
+  end;
+
+  // For the pairing.
+  function KemKey(Env: PJNIEnv; This: jobject; ASeed: jbyteArray): jbyteArray; cdecl;
+  var
+    Seed: TBytes;
+  begin
+    Result := nil;
+    Seed := nil;
+    try
+      try
+        Seed := FromJava(Env, ASeed);
+        Result := ToJava(Env, KemPublic(Seed));
+      finally
+        Wipe(Seed);
+      end;
+    except
+      on E: Exception do
+        Fail(Env, E);
+    end;
+  end;
+
+  function KemSecret(Env: PJNIEnv; This: jobject; ASeed, ASealed: jbyteArray): jbyteArray; cdecl;
+  var
+    Seed: TBytes;
+  begin
+    Result := nil;
+    Seed := nil;
+    try
+      try
+        Seed := FromJava(Env, ASeed);
+        Result := ToJava(Env, KemReceive(Seed, FromJava(Env, ASealed)));
+      finally
+        Wipe(Seed);
+      end;
+    except
+      on E: Exception do
+        Fail(Env, E);
+    end;
+  end;
+
+  // Makes cards and people of LastPass's notes. The answer is a line with how
+  // many, an empty line, and the file.
+  function WithNotesTurned(Env: PJNIEnv; This: jobject; AFile, AKey: jbyteArray): jbyteArray; cdecl;
+  var
+    Key, Data: TBytes;
+    Vault: TVault;
+    Count: integer;
+  begin
+    Result := nil;
+    Key := nil;
+    Vault := nil;
+    try
+      try
+        Key := FromJava(Env, AKey);
+        Vault := VaultIn(FromJava(Env, AFile), Key);
+        Count := TurnNotes(Vault);
+        Inc(Vault.Revision);
+        Data := Vault.Sealed;
+        Result := ToJava(Env, Concat(BytesOf(IntToStr(Count) + #10#10), Data));
+      finally
+        Wipe(Key);
+        if Vault <> nil then
+          Vault.WipeKey;
+        Vault.Free;
+      end;
+    except
+      on E: Exception do
+        Fail(Env, E);
+    end;
+  end;
+
+exports
+  WithNotesTurned Name 'Java_us_tonystone_agneta_Vault_withNotesTurned',
+  Audit Name 'Java_us_tonystone_agneta_Vault_audit',
+  ScanCodes Name 'Java_us_tonystone_agneta_Vault_scanCodes',
+  ExportFacts Name 'Java_us_tonystone_agneta_Vault_exportFacts',
+  WithExport Name 'Java_us_tonystone_agneta_Vault_withExport',
+  NewVault Name 'Java_us_tonystone_agneta_Vault_newVault',
+  WithMaster Name 'Java_us_tonystone_agneta_Vault_withMaster',
+  WithWords Name 'Java_us_tonystone_agneta_Vault_withWords',
+  WordsOf Name 'Java_us_tonystone_agneta_Vault_wordsOf',
+  WholeWord Name 'Java_us_tonystone_agneta_Vault_wholeWord',
+  KeyWithWords Name 'Java_us_tonystone_agneta_Vault_keyWithWords',
+  LockMark Name 'Java_us_tonystone_agneta_Vault_lockMark',
+  Strength Name 'Java_us_tonystone_agneta_Vault_strength',
+  CardFacts Name 'Java_us_tonystone_agneta_Vault_cardFacts',
+  Score Name 'Java_us_tonystone_agneta_Vault_score',
+  KemKey Name 'Java_us_tonystone_agneta_Vault_kemPublic',
+  KemSecret Name 'Java_us_tonystone_agneta_Vault_kemReceive',
+  NewPassword Name 'Java_us_tonystone_agneta_Vault_newPassword',
+  KeyWithSecret Name 'Java_us_tonystone_agneta_Vault_keyWithSecret',
+  KeyWithPassword Name 'Java_us_tonystone_agneta_Vault_keyWithPassword',
+  Open Name 'Java_us_tonystone_agneta_Vault_open',
+  Changed Name 'Java_us_tonystone_agneta_Vault_changed',
+  WithComputer Name 'Java_us_tonystone_agneta_Vault_withComputer',
+  Code Name 'Java_us_tonystone_agneta_Vault_code';
+
+end.

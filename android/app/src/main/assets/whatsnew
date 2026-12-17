@@ -1,0 +1,48 @@
+0.7.20
+Update Agneta on all your computers and your phone before you add a card or a person: an older one cannot open a vault that has them.
+Payment cards, with their security code and PIN, and people with name, address, phone and email have a place in the vault, on the computer and on the phone. They are not filled into web pages yet.
+LastPass exports its cards and addresses as notes. Agneta can turn those into real ones, after the import or later from the menu.
+The phone no longer needs a computer: make a vault there, open it with your fingerprint, write down recovery words, change the master password and import from LastPass.
+On the phone, "Check my passwords" shows the weak, old and reused ones, "Make a password" has all the choices of the computer, and a one-time code can be set up from a screenshot of its QR code.
+A vault on a computer never takes the place of another one on the phone without asking.
+An export has the cards and people too.
+0.7.19
+The phone sends a copy of the vault straight to a computer, by Bluetooth or another app: "Save a copy of the vault..." in the menu, then Send.
+The first screen has the three ways to a vault: make a new one, copy it from the phone, or bring a saved copy. Importing from another password manager is in the menu once you are in.
+The phone connects to Windows by Bluetooth as it does to Linux: it brings the vault to a new computer, unlocks it and keeps it in sync. This is new and wants trying out.
+On Windows with a scaled screen the window keeps its size from one start to the next, and the first one opens in the middle of the screen with all of it in view.
+0.7.18
+If a computer dies, the phone saves a copy of the vault, and a new computer starts from it with "Bring my vault from a saved copy..." on its first screen.
+The phone has the trash with Restore, a page with every one-time code, "Change the password on the site", and settings for when it locks and when a copied password is cleared.
+On the phone a login can be taken out of an app it was offered in.
+The hourglass shows while a master password is made or changed, during an import and while the screen is read for a QR code.
+Clearer words in many places, the two master password boxes say at once whether they match, and the generator leaves out a capital O with the look-alikes.
+0.7.17
+Agneta runs on Windows and on the Mac too, and offers and fills logins in the browser there: Edge, Chrome, Brave, Vivaldi and Firefox on Windows, Safari, Chrome, Brave, Edge and Firefox on the Mac.
+On Linux logins are offered in Firefox, Edge, Vivaldi, Opera and Chromium as well as in Brave and Chrome. Settings, "Set up the browsers", takes care of Firefox too.
+A login goes only into the box of the page itself, never into a frame of another site, and typing stops when the page moves the focus elsewhere.
+On a Mac Agneta keeps its vault beside the app, has its menu with Command-Q, and locks with the screen and on sleep.
+0.7.16
+The phone's Settings are laid out like settings now, in groups, with each computer's state at a glance.
+Unlocking with the phone shows what it is doing until the number comes.
+The phone stays connected while Agneta is locked, so the desktop no longer announces it coming and going every few minutes.
+Sites that ask for the email first, like Dell, offer the logins and the unlock button there too.
+The notes after an update open over Agneta, on its own screen, and show only what is new.
+0.7.15
+The computer carries the newest phone app again. The phone app has a new signature: remove Agneta from the phone, then put it on again from the computer (Phone in the menu) and connect it again.
+0.7.14
+The phone app has a new signature. Remove Agneta from the phone, then put it on again from the computer: Phone in the menu, and connect it again.
+Release notes sit closer to their frame.
+0.7.13
+The phone has "Check for updates" in its menu: it asks your computer, as the phone never goes on the Internet.
+Update and news windows open over Agneta, not on another screen.
+0.7.12
+Recovery words, if you want them: 24 words on paper that open the vault when the master password is forgotten. Settings, Recovery words.
+Unlocking shows what it is doing, and the window no longer freezes while the key is made.
+The status bar shows the phone: connected, out of reach, syncing, or an update on its way, with a colored dot.
+A new computer can be let in from the phone with your finger, without the master password.
+The phone lists your computers, when each was last seen, and lets you rename them.
+"Put Agneta on a computer..." on the phone types the download address into a browser there.
+A backup that is put back can no longer undo newer changes on the phone.
+Two different vaults are never merged.
+One-time codes and setup keys are called that everywhere, and the menus have icons.

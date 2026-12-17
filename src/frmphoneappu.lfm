@@ -1,0 +1,98 @@
+object frmPhoneApp: TfrmPhoneApp
+  Left = 10
+  Height = 700
+  Top = 10
+  Width = 440
+  BorderIcons = [biSystemMenu]
+  Caption = 'The phone app'
+  ClientHeight = 700
+  ClientWidth = 440
+  Constraints.MinHeight = 680
+  Constraints.MinWidth = 380
+  DesignTimePPI = 96
+  Position = poOwnerFormCenter
+  LCLVersion = '4.99.0.0'
+  OnCreate = FormCreate
+  OnDestroy = FormDestroy
+  object lblFirst: TInkLabel
+    Left = 20
+    Height = 48
+    Top = 16
+    Width = 400
+    Align = alTop
+    AutoSize = False
+    BorderSpacing.Left = 20
+    BorderSpacing.Top = 16
+    BorderSpacing.Right = 20
+    Caption = '<b>Point the phone''s camera at this code</b> and open the address. Phone and computer have to be in the same Wi-Fi.'
+    WordWrap = True
+  end
+  object pbCode: TPaintBox
+    Left = 20
+    Height = 270
+    Top = 72
+    Width = 400
+    Align = alTop
+    BorderSpacing.Left = 20
+    BorderSpacing.Top = 8
+    BorderSpacing.Right = 20
+    OnPaint = pbCodePaint
+  end
+  object lblThen: TInkLabel
+    Left = 20
+    Height = 210
+    Top = 354
+    Width = 400
+    Align = alTop
+    AutoSize = False
+    BorderSpacing.Left = 20
+    BorderSpacing.Top = 12
+    BorderSpacing.Right = 20
+    WordWrap = True
+  end
+  object lblState: TLabel
+    Left = 20
+    Height = 20
+    Top = 572
+    Width = 400
+    Align = alTop
+    Alignment = taCenter
+    BorderSpacing.Left = 20
+    BorderSpacing.Top = 8
+    BorderSpacing.Right = 20
+    Font.Style = [fsBold]
+    ParentFont = False
+    WordWrap = True
+  end
+  object pnlLow: TPanel
+    Left = 0
+    Height = 58
+    Top = 642
+    Width = 440
+    Align = alBottom
+    BevelOuter = bvNone
+    ClientHeight = 58
+    ClientWidth = 440
+    TabOrder = 0
+    object btnClose: TButton
+      Left = 296
+      Height = 38
+      Top = 10
+      Width = 132
+      Align = alRight
+      BorderSpacing.Bottom = 10
+      BorderSpacing.Right = 12
+      BorderSpacing.Top = 10
+      Cancel = True
+      Caption = 'Close'
+      ModalResult = 11
+      TabOrder = 0
+    end
+  end
+  object tmrLook: TTimer
+    Interval = 300
+    OnTimer = tmrLookTimer
+    Left = 32
+    Top = 520
+  end
+end
