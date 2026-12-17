@@ -97,8 +97,9 @@ type
     procedure Follow(const ALogin: TTypedLogin);
     function IsFor(const ALogin: TTypedLogin): boolean;
     function IsHere(const URL: string): boolean;
-    // The form was sent. SignedIn when it was one to sign in with this login.
-    procedure Sent(SignedIn: boolean);
+    // The form was sent. SignedIn when it was one to sign in with this login,
+    // Another when the vault has the login with another password.
+    procedure Sent(SignedIn, Another: boolean);
     // Chooses a password, at first or in place of the one in the page.
     procedure Another;
     procedure SetMaker(Length: integer; Symbols: boolean);
@@ -335,7 +336,7 @@ begin
     btnSave.Caption := 'Save';
 end;
 
-procedure TfrmSaveLogin.Sent(SignedIn: boolean);
+procedure TfrmSaveLogin.Sent(SignedIn, Another: boolean);
 begin
   // sent without the one that is still being chosen
   if FMaking then
@@ -343,7 +344,9 @@ begin
     SetMaking(False);
     edtPassword.Text := FUsed;
   end;
-  if edtPassword.Text = '' then
+  if (edtPassword.Text = '') and Another then
+    Ask('This password is not the one that is saved. Type it once more to keep the new one.', False)
+  else if edtPassword.Text = '' then
     Ask('Type the password once more to save it.', False)
   else if SignedIn then
     Ask('You signed in with it. Save it now?', True)

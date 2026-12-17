@@ -2,8 +2,8 @@ unit LoginChoice;
 
 {$mode ObjFPC}{$H+}
 
-// Which logins of the vault go with a web page or a program. It only reads the
-// vault, but for OfferAtSite.
+// Which logins of the vault are offered at a web page or in a program. It only
+// reads the vault.
 
 interface
 
@@ -19,40 +19,13 @@ function CodesFor(Vault: TVault; const URL: string): TPopupRows;
 // Those that could keep the key of one, as they have none yet.
 function WithoutCode(Vault: TVault; const URL: string): TPopupRows;
 
-// Whether the entry is for the site of that page.
-function BelongsTo(Entry: TVaultEntry; const URL: string): boolean;
-// The login is offered at this site from now on, whatever address it is kept
-// with. False when it was already.
-function OfferAtSite(Entry: TVaultEntry; const Host: string): boolean;
-
-// The login in the vault that this is, or nil.
-function LoginOf(Vault: TVault; const URL, UserName: string): TVaultEntry;
-// The same for what was typed into a page. Without a user name it may be any of
-// those known there.
-function KnownLogin(Vault: TVault; const Login: TTypedLogin): TVaultEntry;
-
 // A password made for this site lately that is in no login yet, or -1.
 function MadeHere(Vault: TVault; const Host: string): integer;
 
 implementation
 
 uses
-  SysUtils, DateUtils, OneTimeCode, SiteMatch;
-
-const
-  // before a site in the list of programs a login is offered in
-  SiteKey = 'site:';
-
-function BelongsTo(Entry: TVaultEntry; const URL: string): boolean;
-begin
-  Result := (Entry.Deleted = '') and (Entry.Kind = ekLogin) and not OtherPort(URL, Entry[efURL]) and ((SiteScore(HostOf(URL), HostOf(Entry[efURL])) > 0) or
-    Entry.UsedIn(SiteKey + HostOf(URL)));
-end;
-
-function OfferAtSite(Entry: TVaultEntry; const Host: string): boolean;
-begin
-  Result := Entry.AddProgram(SiteKey + Host);
-end;
+  SysUtils, DateUtils, OneTimeCode, SiteMatch, SeenLogins;
 
 function LoginsFor(Vault: TVault; const Field: TLoginField; const ProgramName: string): TPopupRows;
 const
@@ -146,25 +119,6 @@ begin
   for Entry in Vault.Entries do
     if BelongsTo(Entry, URL) and not LostEncryption(URL, Entry[efURL]) and (Entry[efTOTP] = '') then
       Insert(CodeRow(Entry, pcKeepCode), Result, Length(Result));
-end;
-
-function LoginOf(Vault: TVault; const URL, UserName: string): TVaultEntry;
-begin
-  for Result in Vault.Entries do
-    if SameText(Result[efUsername], UserName) and BelongsTo(Result, URL) then
-      Exit;
-  Result := nil;
-end;
-
-function KnownLogin(Vault: TVault; const Login: TTypedLogin): TVaultEntry;
-begin
-  Result := LoginOf(Vault, Login.URL, Login.UserName);
-  if (Result <> nil) or (Login.UserName <> '') then
-    Exit;
-  for Result in Vault.Entries do
-    if BelongsTo(Result, Login.URL) then
-      Exit;
-  Result := nil;
 end;
 
 function MadeHere(Vault: TVault; const Host: string): integer;

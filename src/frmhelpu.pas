@@ -71,7 +71,8 @@ const
     '<li>For every further password box, and when the page comes back empty, Agneta offers the same password again.</li>' +
     '<li>Is the account made? <b>Save</b>.</li></ol>' +
     '<p>Not sure yet? <b>Not yet</b> keeps it here. Sign in with it once: Agneta offers the new login there too, and then you save it.</p>' +
-    '<p>Browsers do not tell a password typed by hand, so that one is typed here once more.</p>');
+    '<p>Browsers do not tell a password typed by hand, so that one is typed here once more.</p>' +
+    '<p><b>Not for this site</b> ends the questions for it. Settings, "Sites not asked about", takes that back.</p>');
 
 var
   Window: TfrmHelp;

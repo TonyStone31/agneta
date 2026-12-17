@@ -68,6 +68,14 @@ type
   end;
   TMarks = array of TMark;
 
+  // A site nobody is asked about saving a login for, or one that was taken
+  // off that list again (Off). Of two copies the later one counts.
+  TQuietSite = record
+    Host, When: string;
+    Off: boolean;
+  end;
+  TQuietSites = array of TQuietSite;
+
   { TVaultEntry }
 
   TVaultEntry = class
@@ -131,6 +139,8 @@ type
     FChanges: string;
     FKeyed: string;   // when the key to the entries was made, or ''
     FVaultID: string;   // the same in every copy of this vault, '' in old ones
+    FQuiet: TQuietSites;
+    procedure TakeQuiet(const Theirs: TQuietSites);
     function TakeEntries(Theirs: TVault): boolean;
     procedure TakeMade(const Theirs: TMadePasswords);
     function FindChanges: string;
@@ -236,6 +246,10 @@ type
     function IconAsked(const Host: string): boolean;
     procedure SetIcon(const Host: string; const Icon: TBytes);
     procedure AddMade(const APassword, Site: string);
+    // The sites, by their hosts, where no login is offered to be saved.
+    function QuietSites: TStringArray;
+    // Puts a host on that list or takes it off. False when it was so already.
+    function SetQuietSite(const Host: string; Quiet: boolean): boolean;
     // The login a password is saved in, or nil.
     function LoginWith(const APassword: string): TVaultEntry;
     // Loaded from a file of an earlier format; the next Save writes the new one.
@@ -593,6 +607,7 @@ var
   X: TExtraValue;
   A: TAttachment;
   New: TMadePassword;
+  Q: TQuietSite;
 
   function Marks(const A: array of TMark): TJSONArray;
   var
@@ -679,6 +694,13 @@ begin
     for New in Made do
       Sub.Add(TJSONObject.Create(['password', New.Password, 'site', New.Site, 'when', New.When]));
     Put(Root, 'made', Sub);
+    Sub := TJSONArray.Create;
+    for Q in FQuiet do
+      if Q.Off then
+        Sub.Add(TJSONObject.Create(['site', Q.Host, 'when', Q.When, 'off', True]))
+      else
+        Sub.Add(TJSONObject.Create(['site', Q.Host, 'when', Q.When]));
+    Put(Root, 'nosave', Sub);
     Put(Root, 'icons', Texts(FIcons.ToStringArray));
     Put(Root, 'lookups', Texts(FLookups.ToStringArray));
     Result := Root.AsJSON;
@@ -755,6 +777,14 @@ begin
       Made[I].When := Sub.Objects[I].Get('when', '');
     end;
     FIcons.AddStrings(Texts(Root, 'icons'));
+    Sub := ArrayOf(Root, 'nosave');
+    SetLength(FQuiet, Sub.Count);
+    for I := 0 to Sub.Count - 1 do
+    begin
+      FQuiet[I].Host := Sub.Objects[I].Strings['site'];
+      FQuiet[I].When := Sub.Objects[I].Get('when', '');
+      FQuiet[I].Off := Sub.Objects[I].Get('off', False);
+    end;
     List := Root.Arrays['entries'];
     for I := 0 to List.Count - 1 do
     begin
@@ -845,6 +875,7 @@ begin
   FDeadBlobs := Fresh.FDeadBlobs;
   FLookups.Assign(Fresh.FLookups);
   Made := Fresh.Made;
+  FQuiet := Fresh.FQuiet;
   Revision := Fresh.Revision;
   FIcons.Assign(Fresh.FIcons);
   FIsOldFormat := Fresh.FIsOldFormat;
@@ -1256,6 +1287,7 @@ begin
         else
           Delete(Entry.Attachments, I, 1);
   TakeMade(Theirs.Made);
+  TakeQuiet(Theirs.FQuiet);
   for I := 0 to Theirs.FIcons.Count - 1 do
     if not IconAsked(Theirs.FIcons.Names[I]) then
       FIcons.Add(Theirs.FIcons[I]);
@@ -1556,6 +1588,63 @@ begin
     FIcons[I] := Line
   else
     FIcons.Add(Line);
+end;
+
+function TVault.QuietSites: TStringArray;
+var
+  Q: TQuietSite;
+begin
+  Result := nil;
+  for Q in FQuiet do
+    if not Q.Off then
+      Insert(Q.Host, Result, Length(Result));
+end;
+
+function TVault.SetQuietSite(const Host: string; Quiet: boolean): boolean;
+var
+  I: integer;
+  New: TQuietSite;
+begin
+  Result := False;
+  if Host = '' then
+    Exit;
+  New.Host := Host;
+  New.When := UtcStamp;
+  New.Off := not Quiet;
+  for I := 0 to High(FQuiet) do
+    if FQuiet[I].Host = Host then
+    begin
+      Result := FQuiet[I].Off = Quiet;
+      if Result then
+        FQuiet[I] := New;
+      Exit;
+    end;
+  // one that was never on it need not be taken off
+  Result := Quiet;
+  if Result then
+    Insert(New, FQuiet, Length(FQuiet));
+end;
+
+// Of two answers for one site the later one counts.
+procedure TVault.TakeQuiet(const Theirs: TQuietSites);
+var
+  Q: TQuietSite;
+  I: integer;
+  Found: boolean;
+begin
+  for Q in Theirs do
+  begin
+    Found := False;
+    for I := 0 to High(FQuiet) do
+      if FQuiet[I].Host = Q.Host then
+      begin
+        Found := True;
+        if Q.When > FQuiet[I].When then
+          FQuiet[I] := Q;
+      end;
+    if not Found then
+      Insert(Q, FQuiet, Length(FQuiet));
+  end;
 end;
 
 procedure TVault.AddMade(const APassword, Site: string);

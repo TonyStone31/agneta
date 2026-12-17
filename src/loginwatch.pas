@@ -11,7 +11,7 @@ unit loginwatch;
 interface
 
 uses
-  Classes, SysUtils, Types, VaultStore, FormFields;
+  Classes, SysUtils, Types, VaultStore, FormFields, SeenLogins;
 
 type
   TLoginFieldKind = (lfNone, lfUserName, lfPassword, lfCode);
@@ -31,17 +31,13 @@ type
     ProcessID: longint;
     NameRank: integer;    // how likely a user name goes in here, 0 for not at all
     SigningUp: boolean;   // by its looks, for a new password
+    CodeLike: boolean;    // a password box that by its names is for a code
   end;
 
   TLoginFieldEvent = procedure(const Field: TLoginField) of object;
 
   // What was typed into a login form on a web page, by whomever
-  TTypedLogin = record
-    URL, UserName: string;
-    Length: integer;         // of the password
-    NewPassword: boolean;    // the form was for choosing one
-    Bounds: TRect;           // of the password box
-  end;
+  TTypedLogin = TSeenLogin;
 
   TTypedLoginEvent = procedure(const Login: TTypedLogin) of object;
 
@@ -735,6 +731,7 @@ begin
   if Result.Kind = lfNone then
     Exit;
   Result.SigningUp := (Result.Kind = lfPassword) and ForSigningUp(Words, Copy(Result.URL, Length(SiteOf(Result.URL)) + 1));
+  Result.CodeLike := (Result.Kind = lfPassword) and SaysCode(Words);
   if (Result.Kind in [lfUserName, lfCode]) and not Result.OnWebPage then
     Result.Kind := lfNone
   else
@@ -1163,6 +1160,11 @@ type
     FTab: TLoginBox;       // of the browser, with that page
     FLast: TLoginBox;      // what had the focus anywhere last
     FLooked: QWord;
+    FCodeBox: boolean;     // that box is for a code, the password was before it
+    FEmptied: integer;     // how long the password was before the box was emptied
+    FEmptiedAt: QWord;
+    FCounted: QWord;       // when the password was counted last
+    procedure Count(N: integer; Tick: QWord);
     procedure TakeName(const AName, URL: string; Rank: integer);
     procedure ReadName;
     function PageOf(Node: TLoginBox; out Window: TLoginBox): TLoginBox;
@@ -1184,8 +1186,6 @@ const
   LeftMs = 5 * 60000;
   // the next page has come up by then
   SettleMs = 1500;
-  // anything shorter was no password
-  LeastLength = 4;
 
 constructor TFormNotes.Create(ABus: TA11yBus; AWatch: TLoginWatch);
 begin
@@ -1253,7 +1253,11 @@ begin
   FTab := SelectedTab(Window);
   FTyped.URL := Field.URL;
   FTyped.Bounds := Field.Bounds;
-  FTyped.Length := 0;
+  // a code that is asked for in a password box comes after the password
+  FCodeBox := Field.CodeLike and (FTyped.Length >= LeastLength);
+  if not FCodeBox then
+    FTyped.Length := 0;
+  FEmptied := 0;
   if not SameForm then
     FTyped.NewPassword := False;
   Form := TLoginForm.Create(Field);
@@ -1379,7 +1383,6 @@ procedure TFormNotes.Look;
 var
   Tick: QWord;
   Place: TRect;
-  N: integer;
 begin
   Tick := GetTickCount64;
   if FName.Kind <> lfNone then
@@ -1390,6 +1393,13 @@ begin
       FName.Bounds := Place;
       FWatch.SetPlace(Place);
     end;
+  end;
+  // the password is counted more often than the rest is looked at, as it is
+  // sent soon after its last letter
+  if (FBox.Path <> '') and (FGoneAt = 0) and (Tick - FCounted >= CountMs) then
+  begin
+    FCounted := Tick;
+    Count(FBus.TextLength(FBox), Tick);
   end;
   if Tick - FLooked < 400 then
     Exit;
@@ -1423,24 +1433,36 @@ begin
     FBox := Default(TLoginBox);
     Exit;
   end;
-  N := FBus.TextLength(FBox);
-  if not FormGone then
+  if FormGone then
   begin
-    if N >= 0 then
-    begin
-      // once, when there is something in it
-      if FTyped.NewPassword and (N >= LeastLength) and (FTyped.Length < LeastLength) then
-      begin
-        FTyped.Length := N;
-        FWatch.SetTyped(FTyped, False);
-      end;
-      FTyped.Length := N;
-    end;
-  end
-  else if FTyped.Length >= LeastLength then
-    FGoneAt := Tick
-  else
-    FBox := Default(TLoginBox);
+    FTyped.Length := LengthSent(FTyped.Length, FEmptied, Tick - FEmptiedAt);
+    if FTyped.Length >= LeastLength then
+      FGoneAt := Tick
+    else
+      FBox := Default(TLoginBox);
+  end;
+end;
+
+// How long the password is now. A count is only as good as its moment, so
+// Settled tells that the one before said the same.
+procedure TFormNotes.Count(N: integer; Tick: QWord);
+begin
+  if (N < 0) or FCodeBox then
+    Exit;
+  // some pages empty the box before they send what was in it
+  if (N = 0) and (FTyped.Length >= LeastLength) then
+  begin
+    FEmptied := FTyped.Length;
+    FEmptiedAt := Tick;
+  end;
+  // once, when there is something in it
+  if FTyped.NewPassword and (N >= LeastLength) and (FTyped.Length < LeastLength) then
+  begin
+    FTyped.Length := N;
+    FWatch.SetTyped(FTyped, False);
+  end;
+  FTyped.Settled := N = FTyped.Length;
+  FTyped.Length := N;
 end;
 
 {$ELSEIF DEFINED(WINDOWS)}

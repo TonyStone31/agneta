@@ -196,6 +196,16 @@ Keep a copy of important passwords elsewhere too.
   and takes it out again. Agneta says so when a browser runs without it.
   Windows needs nothing. On macOS Agneta asks once for the Accessibility
   permission (System Settings, Privacy & Security).
+- **Logins you type yourself**: when you sign in on an encrypted page with a
+  login the vault does not have, Agneta offers to save it once the page let
+  you in. The user name comes from the page; the password is typed once more,
+  as browsers do not tell what is in a password box. It also asks when the
+  password is not as long as the saved one. While the vault is locked, a small
+  notice offers to unlock it; the site and the user name wait in memory for
+  that, 15 minutes at most, and are never written anywhere. "Not for this
+  site" ends the questions and the offers for a site, in every copy of the
+  vault; Settings, "Sites not asked about", lists those sites and takes them
+  back.
 - **Assistant**: a hotkey opens a small window beside the active one, with
   a search box and your logins. The ones for the page you are on, or used
   in this program before, come first. Agneta remembers the program when you

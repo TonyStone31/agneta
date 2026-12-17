@@ -502,6 +502,7 @@ begin
   if Result.Kind = lfNone then
     Exit;
   Result.SigningUp := (Result.Kind = lfPassword) and ForSigningUp(Words, Copy(Result.URL, Length(SiteOf(Result.URL)) + 1));
+  Result.CodeLike := (Result.Kind = lfPassword) and SaysCode(Words);
   if (Result.Kind in [lfUserName, lfCode]) and not Result.OnWebPage then
     Result.Kind := lfNone
   else
@@ -1058,6 +1059,11 @@ type
     FPage: TLoginBox;      // the outermost page that box is on
     FWindow: TLoginBox;    // and the window of that page
     FLooked: QWord;
+    FCodeBox: boolean;     // that box is for a code, the password was before it
+    FEmptied: integer;     // how long the password was before the box was emptied
+    FEmptiedAt: QWord;
+    FCounted: QWord;       // when the password was counted last
+    procedure Count(N: integer; Tick: QWord);
     procedure TakeName(const AName, URL: string; Rank: integer);
     procedure ReadName;
     function FormGone: boolean;
@@ -1072,7 +1078,6 @@ const
   NameMs = 15 * 60000;
   LeftMs = 5 * 60000;
   SettleMs = 1500;
-  LeastLength = 4;
 
 // The outermost page an element is on, frames and all.
 function OuterPage(Element: AXUIElementRef): TLoginBox;
@@ -1178,7 +1183,11 @@ begin
   FWindow := WindowOf(FPage);
   FTyped.URL := Field.URL;
   FTyped.Bounds := Field.Bounds;
-  FTyped.Length := 0;
+  // a code that is asked for in a password box comes after the password
+  FCodeBox := Field.CodeLike and (FTyped.Length >= LeastLength);
+  if not FCodeBox then
+    FTyped.Length := 0;
+  FEmptied := 0;
   if not SameForm then
     FTyped.NewPassword := False;
   Form := TLoginForm.Create(Field);
@@ -1237,7 +1246,6 @@ var
   Tick: QWord;
   Place: TRect;
   Element: AXUIElementRef;
-  N: integer;
 begin
   Tick := GetTickCount64;
   if FName.Kind <> lfNone then
@@ -1251,6 +1259,16 @@ begin
       FName.Bounds := Place;
       FWatch.SetPlace(Place);
     end;
+  end;
+  // the password is counted more often than the rest is looked at, as it is
+  // sent soon after its last letter
+  if (FBox.Path <> '') and (FGoneAt = 0) and (Tick - FCounted >= CountMs) then
+  begin
+    FCounted := Tick;
+    Element := ElementOf(FBox);
+    Count(CharCount(Element), Tick);
+    if Element <> nil then
+      CFRelease(Element);
   end;
   if Tick - FLooked < 400 then
     Exit;
@@ -1284,26 +1302,36 @@ begin
     FBox := Default(TLoginBox);
     Exit;
   end;
-  Element := ElementOf(FBox);
-  N := CharCount(Element);
-  if Element <> nil then
-    CFRelease(Element);
-  if not FormGone then
+  if FormGone then
   begin
-    if N >= 0 then
-    begin
-      if FTyped.NewPassword and (N >= LeastLength) and (FTyped.Length < LeastLength) then
-      begin
-        FTyped.Length := N;
-        FWatch.SetTyped(FTyped, False);
-      end;
-      FTyped.Length := N;
-    end;
-  end
-  else if FTyped.Length >= LeastLength then
-    FGoneAt := Tick
-  else
-    FBox := Default(TLoginBox);
+    FTyped.Length := LengthSent(FTyped.Length, FEmptied, Tick - FEmptiedAt);
+    if FTyped.Length >= LeastLength then
+      FGoneAt := Tick
+    else
+      FBox := Default(TLoginBox);
+  end;
+end;
+
+// How long the password is now. A count is only as good as its moment, so
+// Settled tells that the one before said the same.
+procedure TFormNotes.Count(N: integer; Tick: QWord);
+begin
+  if (N < 0) or FCodeBox then
+    Exit;
+  // some pages empty the box before they send what was in it
+  if (N = 0) and (FTyped.Length >= LeastLength) then
+  begin
+    FEmptied := FTyped.Length;
+    FEmptiedAt := Tick;
+  end;
+  // once, when there is something in it
+  if FTyped.NewPassword and (N >= LeastLength) and (FTyped.Length < LeastLength) then
+  begin
+    FTyped.Length := N;
+    FWatch.SetTyped(FTyped, False);
+  end;
+  FTyped.Settled := N = FTyped.Length;
+  FTyped.Length := N;
 end;
 
 // The system asks once whether Agneta may see and use the other programs'

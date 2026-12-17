@@ -1885,6 +1885,19 @@ object frmMain: TfrmMain
           OnClick = btnBrowsersClick
           TabOrder = 9
         end
+        object btnQuietSites: TButton
+          Left = 12
+          Height = 40
+          Top = 574
+          Width = 396
+          Align = alTop
+          BorderSpacing.Left = 12
+          BorderSpacing.Right = 12
+          BorderSpacing.Top = 8
+          Caption = 'Sites not asked about...'
+          OnClick = btnQuietSitesClick
+          TabOrder = 10
+        end
         object lblHotkeys: TLabel
           Left = 12
           Height = 20
@@ -1908,7 +1921,7 @@ object frmMain: TfrmMain
           BorderSpacing.Left = 12
           BorderSpacing.Right = 12
           BorderSpacing.Top = 6
-          TabOrder = 10
+          TabOrder = 11
           object lblHotTypUser: TLabel
             BorderSpacing.Right = 8
             Left = 0
@@ -1945,7 +1958,7 @@ object frmMain: TfrmMain
           BorderSpacing.Left = 12
           BorderSpacing.Right = 12
           BorderSpacing.Top = 6
-          TabOrder = 11
+          TabOrder = 12
           object lblHotTypPass: TLabel
             BorderSpacing.Right = 8
             Left = 0
@@ -1982,7 +1995,7 @@ object frmMain: TfrmMain
           BorderSpacing.Left = 12
           BorderSpacing.Right = 12
           BorderSpacing.Top = 6
-          TabOrder = 12
+          TabOrder = 13
           object lblHotGenNewPass: TLabel
             BorderSpacing.Right = 8
             Left = 0
@@ -2019,7 +2032,7 @@ object frmMain: TfrmMain
           BorderSpacing.Left = 12
           BorderSpacing.Right = 12
           BorderSpacing.Top = 6
-          TabOrder = 13
+          TabOrder = 14
           object lblHotTypNewPass: TLabel
             BorderSpacing.Right = 8
             Left = 0
@@ -2083,7 +2096,7 @@ object frmMain: TfrmMain
           Caption = 'Closing the window keeps Agneta in the tray'
           Checked = True
           State = cbChecked
-          TabOrder = 14
+          TabOrder = 15
         end
         object chkIcons: TCheckBox
           Left = 12
@@ -2096,7 +2109,7 @@ object frmMain: TfrmMain
           BorderSpacing.Top = 10
           Caption = 'Show site icons, asked from each site'
           OnChange = chkIconsChange
-          TabOrder = 15
+          TabOrder = 16
         end
         object chkAutostart: TCheckBox
           Left = 12
@@ -2109,7 +2122,7 @@ object frmMain: TfrmMain
           BorderSpacing.Top = 10
           Caption = 'Start with the desktop, in the tray'
           OnClick = chkAutostartClick
-          TabOrder = 15
+          TabOrder = 16
         end
         object chkUpdates: TCheckBox
           Left = 12
@@ -2124,7 +2137,7 @@ object frmMain: TfrmMain
           Checked = True
           OnChange = chkUpdatesChange
           State = cbChecked
-          TabOrder = 15
+          TabOrder = 16
         end
         object chkAssociate: TCheckBox
           Left = 12
@@ -2137,7 +2150,7 @@ object frmMain: TfrmMain
           BorderSpacing.Top = 10
           Caption = 'Open vault files with Agneta'
           OnClick = chkAssociateClick
-          TabOrder = 16
+          TabOrder = 17
         end
         object lblGroupVault: TLabel
           Left = 12
@@ -2163,7 +2176,7 @@ object frmMain: TfrmMain
           BorderSpacing.Top = 8
           Caption = 'Import from LastPass...'
           OnClick = mnuImportClick
-          TabOrder = 17
+          TabOrder = 18
         end
         object btnExport: TButton
           Left = 12
@@ -2176,7 +2189,7 @@ object frmMain: TfrmMain
           BorderSpacing.Top = 8
           Caption = 'Export...'
           OnClick = btnExportClick
-          TabOrder = 70
+          TabOrder = 71
         end
         object btnBackups: TButton
           Left = 12
@@ -2189,7 +2202,7 @@ object frmMain: TfrmMain
           BorderSpacing.Top = 8
           Caption = 'Open the backups folder'
           OnClick = btnBackupsClick
-          TabOrder = 18
+          TabOrder = 19
         end
       end
     end

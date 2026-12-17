@@ -12,7 +12,8 @@ uses
   Buttons, StdCtrls, Spin, Grids, LCLType, LCLIntf, LCLProc, LMessages, Clipbrd, XMLPropStorage,
   InkEdit, Math, UnlockShow, StatusLine, LoginTyper, HotKeyBox, HIDHotkey, HIDMouseAndKeyInput, WindowManager,
   WindowManagerIntf, Toast, InfoBar, FileEye, VaultStore, VaultCrypt, VaultOpener, VaultLog, frmlogu, PasswordAudit,
-  OneTimeCode, KindFields, KindTexts, loginwatch, PhoneLink, PhoneJob, frmloginpopupu, frmsaveloginu, frmphonewinu, FileAssMan, FileAssInstance, FATypes, FAInstanceCore,
+  OneTimeCode, KindFields, KindTexts, loginwatch, SeenLogins, PhoneLink, PhoneJob, frmloginpopupu, frmsaveloginu, frmphonewinu, FileAssMan,
+  FileAssInstance, FATypes, FAInstanceCore,
   CrossDragDropHelpers, ChangePage, SitePictures, ScrollPlace, HoustonComponents;
 
 type
@@ -40,6 +41,7 @@ type
     chkAutostart: TCheckBox;
     chkAssociate: TCheckBox;
     btnBrowsers: TButton;
+    btnQuietSites: TButton;
     chkAutoPopup: TCheckBox;
     chkLockWithDesktop: TCheckBox;
     chkLockWithPhone: TCheckBox;
@@ -376,6 +378,7 @@ type
     procedure GridMouseUp(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: integer);
     procedure OneCopyParameters(Sender: TObject; Parameters: TStrings; const WorkingDirectory: utf8string; Initial: boolean);
     procedure btnBrowsersClick(Sender: TObject);
+    procedure btnQuietSitesClick(Sender: TObject);
     procedure HKNuser(Sender: TObject);
     procedure HKNpass(Sender: TObject);
     procedure HKNnewPass(Sender: TObject);
@@ -440,8 +443,9 @@ type
     FPictures: TSitePictures;
     FWatch: TLoginWatch;
     FSave: TfrmSaveLogin;
-    FSent: TTypedLogin;      // came while the vault was locked
-    FSentAt: QWord;
+    FShelf: TSeenShelf;      // signed in with while the vault was locked
+    FAsked: TAskedLately;
+    FLockedMemory: TLockedMemory;
     FSaveWindow: TWindowHandle;   // of the browser the save window is beside
     FTriedNew: boolean;      // the login in it was typed in to sign in
     FPopup: TfrmLoginPopup;
@@ -455,7 +459,7 @@ type
     FFollowUntil: QWord;
     FFilledUntil: QWord;     // focus changes till then are our own
     FFilledUser, FFilledPassword: string;   // and the boxes that were filled
-    FQuietSites: TStringList;   // closed by the user, until the next start
+    FQuietSites: TStringList;   // where the list was closed by the user, until the next start
     FDialogs: integer;       // system dialogs open now; the LCL does not count them
     FLockDue: boolean;       // lock as soon as the open dialog is gone
     FDesktop: TObject;         // tells when nobody sits here anymore
@@ -590,6 +594,9 @@ type
     function PopupPicture(const Row: TPopupRow): TGraphic;
     procedure LoginTyped(const Login: TTypedLogin);
     procedure LoginSent(const Login: TTypedLogin);
+    procedure HoldSent(const Login: TTypedLogin);
+    function OfferSeen(const Login: TTypedLogin): boolean;
+    procedure OfferHeld;
     procedure OfferSave(const Login: TTypedLogin; const APassword: string);
     function SaveTyped(const Login: TTypedLogin; const APassword: string): boolean;
     function KeepMade(const APassword: string; const Field: TLoginField): boolean;
@@ -798,6 +805,9 @@ begin
   Application.AddOnEndSessionHandler(@SessionEnds);
   FDesktop := TSessionWatch.Create(@DesktopLeft);
   FQuietSites := TStringList.Create;
+  FShelf := TSeenShelf.Create;
+  FAsked := TAskedLately.Create;
+  FLockedMemory := TLockedMemory.Create;
   FPictures := TSitePictures.Create;
   FPictures.OnFound := @IconFound;
   FPictures.OnDone := @IconsDone;
@@ -849,6 +859,9 @@ begin
   FreeAndNil(FWatch);
   FreeAndNil(FTyper);
   FQuietSites.Free;
+  FShelf.Free;
+  FAsked.Free;
+  FLockedMemory.Free;
   ClearCopied;
   UnRegHotKeys(nil);
   if FIsNew then
@@ -1029,6 +1042,9 @@ begin
   end;
   if not FLocked and chkAutoPopup.Checked and not DialogOpen and (Tick >= FBrowserCheckAt) then
     CheckBrowser;
+  // also lets go of those that waited too long
+  if (FShelf.Count(Tick) > 0) and not FLocked and not FLockDue and not DialogOpen and not FSave.Visible then
+    OfferHeld;
   if (FCopied <> '') and (Tick - FCopiedAt >= QWord(seClipSeconds.Value) * 1000) then
     ClearCopied;
   if (FNewPassword <> '') and (Tick - FNewPasswordAt >= NewPasswordSeconds * 1000) then
@@ -1434,9 +1450,8 @@ begin
   FNearAt := GetTickCount64;
   if FDraft <> nil then
     OfferDraft;
-  if (FSent.URL <> '') and (GetTickCount64 - FSentAt < 15 * 60000) then
-    LoginSent(FSent);
-  FSent := Default(TTypedLogin);
+  // the logins that were held meanwhile are asked about by the timer
+  FLockedMemory.Clear;
   FPictures.Clear;
   GetIcons;
 end;
@@ -2087,6 +2102,7 @@ begin
   FPageCode := '';
   if frmAutoInput <> nil then
     frmAutoInput.Clear(nil);
+  FLockedMemory.Learn(FVault);
   FVault.WipeKey;
   FVault.Free;
   FVault := TVault.Create(FVaultFile);
@@ -2096,8 +2112,7 @@ begin
   // asked again after the next unlock
   if FSave.Visible then
   begin
-    FSent := FSave.Login;
-    FSentAt := GetTickCount64;
+    FShelf.Put(FSave.Login, GetTickCount64);
     FSave.Hide;
   end;
   ShowTrayState('LOCKED');
@@ -5330,6 +5345,7 @@ begin
     FreeAndNil(FWatch);
     FPopup.Hide;
     FSave.Hide;
+    FShelf.Clear;
   end;
 end;
 
@@ -5438,6 +5454,9 @@ begin
 
   if (Host <> '') and (FQuietSites.IndexOf(Host) >= 0) then
     Exit;
+  // a site nobody wants a login saved for has none to see either
+  if FLocked and FLockedMemory.IsQuiet(Host) then
+    Exit;
   // a password for it is just being chosen
   if FSave.Visible and FSave.Making and FSave.IsHere(Field.URL) then
     Exit;
@@ -5470,6 +5489,8 @@ begin
   begin
     Rows := LoginsFor(FVault, Field, ProgramKey(ActiveWindow.ProcessName, ActiveWindow.ClassName));
     Logins := Length(Rows);
+    if (Logins = 0) and not FSave.Visible and IsQuiet(FVault, Host) then
+      Exit;
     // the one just made, for the second box, a form that came back empty, or
     // to try it where one signs in, which may be at another address
     if FSave.Visible and (FSave.Password <> '') and Field.OnWebPage and (FSave.IsHere(Field.URL) or (Rows = nil)) and not LostEncryption(Field.URL, FSave.Login.URL) then
@@ -5917,41 +5938,90 @@ begin
   if FSave.Visible then
     FSave.Follow(Login)
   // a password of one's own in a form to sign up with
-  else if Login.NewPassword and (Login.Length > 0) and not FLocked and (FQuietSites.IndexOf(HostOf(Login.URL)) < 0) and not DialogOpen and (KnownLogin(FVault, Login) = nil) then
+  else if Login.NewPassword and (Login.Length > 0) and not FLocked and MaySave(Login.URL) and (FQuietSites.IndexOf(HostOf(Login.URL)) < 0) and
+    not IsQuiet(FVault, HostOf(Login.URL)) and not DialogOpen and (KnownLogin(FVault, Login) = nil) then
     OfferSave(Login, '');
 end;
 
 // A login form was sent. Asks when it was one the vault does not have.
 procedure TfrmMain.LoginSent(const Login: TTypedLogin);
-var
-  Entry: TVaultEntry;
-  Made: string;
-  I: integer;
 begin
-  if FQuietSites.IndexOf(HostOf(Login.URL)) >= 0 then
-    Exit;
   if FLocked then
-  begin
-    // for after the next unlock, as only the vault knows whether it is new
-    FSent := Login;
-    FSentAt := GetTickCount64;
-    Exit;
-  end;
-  if FSave.Visible and FSave.IsFor(Login) then
+    HoldSent(Login)
+  else if FSave.Visible and FSave.IsFor(Login) then
   begin
     FSave.Follow(Login);
-    FSave.Sent(FTriedNew);
+    FSave.Sent(FTriedNew, False);
+  end
+  // a window that is open for another site stays; this one waits for it
+  else if FSave.Visible then
+    FShelf.Put(Login, GetTickCount64)
+  else
+    OfferSeen(Login);
+end;
+
+// Signed in while the vault was locked, and only the vault knows whether the
+// login is new. It waits in memory for the unlock, and a notice says so.
+procedure TfrmMain.HoldSent(const Login: TTypedLogin);
+var
+  Host: string;
+  Row: TPopupRow;
+begin
+  Host := HostOf(Login.URL);
+  if not MaySave(Login.URL) or not FileExists(FVault.FileName) or FLockedMemory.IsQuiet(Host) then
     Exit;
-  end;
+  FShelf.Put(Login, GetTickCount64);
+  if FLockedMemory.Knows(Login) or (FQuietSites.IndexOf(Host) >= 0) or DialogOpen then
+    Exit;
+  FField := Default(TLoginField);
+  FField.URL := Login.URL;
+  // where the box was, without a frame around a box that is gone
+  FField.Bounds := Bounds(Login.Bounds.Left, Login.Bounds.Top, 0, 0);
+  FFieldWindow := WindowNow;
+  Row := Default(TPopupRow);
+  Row.Title := 'Unlock Agneta...';
+  Row.Detail := 'to save the login for ' + Host;
+  Row.Command := pcUnlock;
+  FPopupAt := GetTickCount64;
+  FPopup.ShowRows('Agneta is locked', [Row], FField.Bounds, 0);
+end;
+
+// Asks about a login that was signed in with, when the vault does not have it
+// or has it with another password. False when there was nothing to ask.
+function TfrmMain.OfferSeen(const Login: TTypedLogin): boolean;
+var
+  Made: string;
+  State: TSeenState;
+  I: integer;
+begin
+  Result := False;
+  if not MaySave(Login.URL) or IsQuiet(FVault, HostOf(Login.URL)) then
+    Exit;
   Made := '';
   I := MadeHere(FVault, HostOf(Login.URL));
   if (I >= 0) and (UTF8Length(FVault.Made[I].Password) = Login.Length) then
     Made := FVault.Made[I].Password;
-  Entry := KnownLogin(FVault, Login);
-  if (Entry <> nil) and (Made = '') and (not Login.NewPassword or (UTF8Length(Entry[efPassword]) = Login.Length)) then
+  State := StateOf(FVault, Login);
+  if ((State = ssSaved) and (Made = '')) or not FAsked.MayAsk(Login, GetTickCount64) then
     Exit;
   OfferSave(Login, Made);
-  FSave.Sent(False);
+  FSave.Sent(False, State = ssChanged);
+  Result := True;
+end;
+
+// After the unlock: the newest login that is worth asking about. The others
+// follow when its window is closed.
+procedure TfrmMain.OfferHeld;
+var
+  Login: TTypedLogin;
+  Asked: boolean;
+begin
+  repeat
+    if not FShelf.Take(GetTickCount64, Login) then
+      Exit;
+    Asked := OfferSeen(Login);
+    WipeLogin(Login);
+  until Asked;
 end;
 
 procedure TfrmMain.OfferSave(const Login: TTypedLogin; const APassword: string);
@@ -6011,6 +6081,10 @@ begin
   end;
   if FSave.CodeSetup <> '' then
     Entry.Change(efTOTP, FSave.CodeSetup);
+  // saved after all, so the site is asked about again
+  for Page in FVault.QuietSites do
+    if SiteScore(HostOf(Login.URL), Page) > 0 then
+      FVault.SetQuietSite(Page, False);
   // it was used on these pages too, whatever address it is kept with
   for Page in [Login.URL, FSave.OtherSite] do
     if (HostOf(Page) <> '') and not BelongsTo(Entry, Page) then
@@ -6069,12 +6143,50 @@ end;
 procedure TfrmMain.PopupDismissed(Sender: TObject);
 var
   Host: string;
+  WasUnsaved: boolean;
 begin
-  Host := HostOf(FField.URL);
   if Sender = FSave then
+  begin
+    // not for this site: kept in the vault, as that is where sites are secret
     Host := HostOf(FSave.Login.URL);
+    WasUnsaved := FUnsaved;
+    if not FLocked and FVault.SetQuietSite(Host, True) and not SaveVault then
+      FUnsaved := WasUnsaved;
+    Exit;
+  end;
+  Host := HostOf(FField.URL);
   if Host <> '' then
     FQuietSites.Add(Host);
+  // the notice about a login to save has no box
+  if FLocked and (FField.Kind = lfNone) then
+    FShelf.Drop(Host);
+end;
+
+// The sites that "Not for this site" was chosen for.
+procedure TfrmMain.btnQuietSitesClick(Sender: TObject);
+var
+  Sites: TStringArray;
+  Site: string;
+  WasUnsaved: boolean;
+begin
+  if FLocked then
+    Exit;
+  Sites := FVault.QuietSites;
+  if Sites = nil then
+  begin
+    Ask('Sites not asked about', 'Agneta asks about every site. "Not for this site", in the window that offers to save a login, puts a site here.', mtInformation, [mrOk]);
+    Exit;
+  end;
+  if Ask('Sites not asked about', 'Agneta offers no logins at these sites and does not ask to save one:' + LineEnding + LineEnding +
+    string.Join(LineEnding, Sites), mtInformation, [mrCancel, 'Close', mrYes, 'Ask about all of them again']) <> mrYes then
+    Exit;
+  for Site in Sites do
+    FVault.SetQuietSite(Site, False);
+  WasUnsaved := FUnsaved;
+  if SaveVault then
+    FToast.Show('Agneta asks about every site again.')
+  else
+    FUnsaved := WasUnsaved;
 end;
 
 end.
