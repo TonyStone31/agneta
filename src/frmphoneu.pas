@@ -18,6 +18,7 @@ type
     btnCancel: TButton;
     btnNext: TButton;
     btnDifferent: TButton;
+    btnBluetooth: TButton;
     lblNumber: TLabel;
     lblState: TLabel;
     lblSteps: TInkLabel;
@@ -31,6 +32,8 @@ type
     pnlLowBtns: TPanel;
     tmrLook: TTimer;
     procedure btnDifferentClick(Sender: TObject);
+    procedure btnBluetoothClick(Sender: TObject);
+    procedure FormShow(Sender: TObject);
     procedure btnNextClick(Sender: TObject);
     procedure FormCreate(Sender: TObject);
     procedure FormDestroy(Sender: TObject);
@@ -45,6 +48,7 @@ type
     function LetIn: boolean;
     procedure StartLooking;
     procedure ShowSteps;
+    procedure ShowLooking;
   public
     // Both are there after mrOk, and the phone has stored them.
     Phone: TPhone;
@@ -61,7 +65,7 @@ implementation
 {$R *.lfm}
 
 uses
-  PhoneExplain, VaultCrypt, DiagLog;
+  {$IFDEF UNIX}Process, FileUtil,{$ENDIF} LCLIntf, PhoneExplain, BlueLink, VaultCrypt, DiagLog;
 
   { TfrmPhone }
 
@@ -70,6 +74,52 @@ begin
   inkExplain.LoadHTML(PhoneExplainer);
   nbPages.PageIndex := pgExplain.PageIndex;
   btnDifferent.Visible := False;
+end;
+
+// Copying the vault to a new computer goes straight to the steps; the page
+// about how the phone keeps it safe is for unlocking with it.
+procedure TfrmPhone.FormShow(Sender: TObject);
+begin
+  if Fetches and (nbPages.PageIndex = pgExplain.PageIndex) then
+    ShowSteps;
+end;
+
+// Where phone and computer are paired.
+procedure TfrmPhone.btnBluetoothClick(Sender: TObject);
+{$IFDEF UNIX}
+const
+  Settings: array[0..4] of string = ('cinnamon-settings bluetooth', 'gnome-control-center bluetooth',
+    'systemsettings kcm_bluetooth', 'blueman-manager', 'mate-bluetooth-properties');
+var
+  Line: string;
+  Parts: TStringArray;
+  Run: TProcess;
+{$ENDIF}
+begin
+  {$IFDEF WINDOWS}
+  OpenURL('ms-settings:bluetooth');
+  {$ENDIF}
+  {$IFDEF DARWIN}
+  OpenURL('x-apple.systempreferences:com.apple.preferences.Bluetooth');
+  {$ENDIF}
+  {$IF DEFINED(UNIX) and not DEFINED(DARWIN)}
+  for Line in Settings do
+  begin
+    Parts := Line.Split(' ');
+    if FindDefaultExecutablePath(Parts[0]) = '' then
+      Continue;
+    Run := TProcess.Create(nil);
+    try
+      Run.Executable := FindDefaultExecutablePath(Parts[0]);
+      if Length(Parts) > 1 then
+        Run.Parameters.Add(Parts[1]);
+      Run.Execute;
+    finally
+      Run.Free;
+    end;
+    Exit;
+  end;
+  {$ENDIF}
 end;
 
 procedure TfrmPhone.FormDestroy(Sender: TObject);
@@ -121,13 +171,32 @@ end;
 
 procedure TfrmPhone.ShowSteps;
 begin
-  lblSteps.Caption := '<b>1. Have the newest app on the phone.</b> If it is not there yet, close this and get it first.<br><br>' +
-    '<b>2. Pair phone and computer</b> in the Bluetooth settings, as you would a headset.<br><br>' +
-    '<b>3. Open Agneta on the phone</b> and tap <b>Connect a computer with Agneta</b>. If your passwords are there already, it is under <b>Settings</b> in the menu.';
+  lblSteps.Caption := '<b>1.</b> Pair the phone with this computer in the Bluetooth settings, as you would a headset.<br><br>' +
+    '<b>2.</b> In Agneta on the phone, tap <b>Connect a computer with Agneta</b>. With your passwords there already, it is under <b>Settings</b>.';
   btnNext.Visible := False;
   btnDifferent.Visible := False;
   nbPages.PageIndex := pgSteps.PageIndex;
   StartLooking;
+end;
+
+// What the search finds so far, and the way to the Bluetooth settings when
+// they are the next step.
+procedure TfrmPhone.ShowLooking;
+var
+  Names: string;
+begin
+  Names := FJob.Names;
+  btnBluetooth.Visible := FJob.NoRadio or FJob.NoPhone;
+  if FJob.NoRadio then
+    lblSearch.Caption := 'Bluetooth is off or missing on this computer. Turn it on in the Bluetooth settings.'
+  else if FJob.NoPhone then
+    lblSearch.Caption := 'No phone is paired with this computer yet. Pair it in the Bluetooth settings, then come back here.'
+  else if FJob.Answer = paNotWaiting then
+    lblSearch.Caption := Format('Found %s, but Agneta there is not waiting. Tap Connect a computer with Agneta on the phone.', [Names])
+  else if FJob.Answer = paAway then
+    lblSearch.Caption := Format('Looking for %s... Is it near, with Bluetooth on?', [Names])
+  else
+    lblSearch.Caption := Format('Looking for %s...', [Names]);
 end;
 
 // Says why it starts over, and leaves time to read that.
@@ -168,7 +237,8 @@ begin
     end
     else if FFetch.Step in [psDone, psFailed] then
     begin
-      if FFetch.Step = psDone then
+      // nothing comes when the phone has the same as this computer
+      if (FFetch.Step = psDone) and (FFetch.Theirs <> nil) then
         Vault := FFetch.Theirs;
       if LetIn or (GetTickCount64 > FWaitUntil) then
       begin
@@ -183,9 +253,12 @@ begin
       // the phone asks whether this computer may open them; then again
       FFetch.Drop;
       FFetch := nil;
-      FFetchAt := GetTickCount64 + 4000;
-      lblState.Caption := 'Your passwords are here. On the phone, tap Allow, and this computer opens them with the phone. Or type the master password once.';
-      btnNext.Caption := 'Use the master password';
+      FFetchAt := GetTickCount64 + 2000;
+      lblCompare.Caption := 'Your passwords are here.';
+      lblNumber.Visible := False;
+      lblState.Caption := 'On the phone, tap Allow, and this computer opens them with the phone. Or use your master password instead.';
+      btnNext.Caption := 'Use my master password';
+      btnNext.AutoSize := True;
       btnNext.Visible := True;
     end;
     Exit;
@@ -201,17 +274,14 @@ begin
       end
       else if GetTickCount64 < FNoteUntil then
         Exit
-      else if FJob.NoRadio then
-        lblSearch.Caption := 'Bluetooth is off or missing on this computer. Turn it on in the system settings.'
-      else if FJob.NoPhone then
-        lblSearch.Caption := 'No phone is paired in the Bluetooth settings yet.'
       else
-        lblSearch.Caption := 'Looking for the phone...';
+        ShowLooking;
     psNumber:
       if nbPages.PageIndex <> pgNumber.PageIndex then
       begin
         lblCompare.Caption := 'Does the phone show this number too?';
         lblNumber.Caption := Copy(FJob.Number, 1, 3) + ' ' + Copy(FJob.Number, 4, 3);
+        lblNumber.Visible := True;
         lblState.Caption := '';
         btnNext.Caption := 'It is the same';
         btnNext.Visible := True;
@@ -231,8 +301,14 @@ begin
         begin
           lblState.Caption := 'Getting your passwords from the phone...';
           FWaitUntil := GetTickCount64 + 180000;
+          FFetch := TSendJob.Create(Phone, nil, nil);
+        end
+        else
+        begin
+          // the vault comes again only when Allow changed it on the phone;
+          // the same one is never sent back from here
+          FFetch := TSendJob.Create(Phone, Vault, Sha256(Vault));
         end;
-        FFetch := TSendJob.Create(Phone, nil, nil);
         Exit;
       end;
       tmrLook.Enabled := False;

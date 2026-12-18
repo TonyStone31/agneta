@@ -141,12 +141,22 @@ type
   // Looks for the app on the known phones until it is found. Phone and Secret
   // are new then, and the phone has both. With the ID from before, it takes the
   // place of the earlier connection.
+  // How the paired phones answered in the last round.
+  TPhoneAnswer = (paNone, paAway, paNotWaiting);
+
   TPairingJob = class(TPhoneJob)
   private
     FSaidNotWaiting: boolean;
+    FNames: string;
+    // of the phone being asked, and of the whole last round
+    FHeard, FAnswer: TPhoneAnswer;
     function Pair(const Known: TKnownPhone): boolean;
   protected
     procedure Work; override;
+  public
+    // The names of the phones paired in the system's settings, for the screen.
+    function Names: string;
+    property Answer: TPhoneAnswer read FAnswer;
   end;
 
 implementation
@@ -188,7 +198,14 @@ begin
   FLock.Free;
 end;
 
+var
+  // what the last job that stopped said; a short string, as jobs may write it
+  // at the same time, which at worst says a line twice
+  LastStop: ShortString;
+
 procedure TPhoneJob.Execute;
+var
+  Said: string;
 begin
   try
     Work;
@@ -198,7 +215,15 @@ begin
     on E: Exception do
     begin
       // the message may name the phone, so only what kind of fault it was
-      DiagFmt('Phone: %s stopped: %s.', [ClassName, E.ClassName]);
+      // the place in the program, for the debug symbols of this build; once
+      // while it is the same, as a job that fails at once is started again
+      Said := Format('Phone: %s stopped: %s at +%x.', [ClassName, E.ClassName, PtrUInt(ExceptAddr) - PtrUInt(HInstance)]);
+      // and what the system said about the line
+      if (E is EStreamError) and (FStream <> nil) and (FStream.LastError <> 0) then
+        Said := Format('%s Socket error %d.', [Said, FStream.LastError]);
+      if Said <> LastStop then
+        Diag(Said);
+      LastStop := Said;
       if E is EStreamError then
         FProblem := 'The connection to the phone ended.'
       else
@@ -487,17 +512,40 @@ procedure TPairingJob.Work;
 var
   Known: TKnownPhones;
   I: integer;
+  Found: string;
+  Heard: TPhoneAnswer;
 begin
   while not Terminated do
   begin
     Known := KnownPhones;
     FNoPhone := Length(Known) = 0;
     FNoRadio := FNoPhone and not BluetoothWorks;
+    Found := '';
     for I := 0 to High(Known) do
+      Found := Found + IfThen(Found <> '', ', ') + CleanName(Known[I].Name);
+    FLock.Enter;
+    FNames := Found;
+    FLock.Leave;
+    Heard := paNone;
+    for I := 0 to High(Known) do
+    begin
+      FHeard := paNone;
       if not Terminated and Pair(Known[I]) then
         Exit;
+      // one phone that answers says more than the ones that are away
+      if FHeard > Heard then
+        Heard := FHeard;
+    end;
+    FAnswer := Heard;
     FAnswered.WaitFor(1500);
   end;
+end;
+
+function TPairingJob.Names: string;
+begin
+  FLock.Enter;
+  Result := FNames;
+  FLock.Leave;
 end;
 
 // False when Agneta does not wait for a computer there.
@@ -507,12 +555,20 @@ var
 begin
   Result := False;
   if not Call(Known.Address) or Terminated then
+  begin
+    // reached, but Agneta does not listen there, counts as not waiting
+    if FNear then
+      FHeard := paNotWaiting
+    else
+      FHeard := paAway;
     Exit;
+  end;
   try
     Pairing := TPairing.Create(FStream, ComputerName);
   except
     on EStreamError do
     begin
+      FHeard := paNotWaiting;
       if not FSaidNotWaiting then
         Diag('Phone: its Agneta does not wait for a computer.');
       FSaidNotWaiting := True;

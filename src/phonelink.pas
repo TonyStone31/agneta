@@ -144,11 +144,14 @@ type
 
 function LoadPhone(const FileName: string; out Phone: TPhone): boolean;
 procedure SavePhone(const FileName: string; const Phone: TPhone);
+// A name somebody else chose, for the screen.
+function CleanName(const Name: string): string;
+function Sha256(const Data: TBytes): TBytes;
 
 implementation
 
 uses
-  Math, fpjson, jsonparser, ApkVersion, VaultCrypt, QuantumKeys, ClpBigInteger, ClpIECCommon, ClpIX9ECAsn1Objects, ClpECNamedCurveTable,
+  Math, fpjson, jsonparser, ApkVersion, DiagLog, VaultCrypt, QuantumKeys, ClpBigInteger, ClpIECCommon, ClpIX9ECAsn1Objects, ClpECNamedCurveTable,
   ClpECParameters, ClpIECParameters, ClpECGenerators, ClpIECGenerators, ClpIAsymmetricCipherKeyPair,
   ClpECDHBasicAgreement, ClpIECDHBasicAgreement, ClpBigIntegerUtilities, ClpDigestUtilities, ClpPack,
   ClpMacUtilities, ClpKeyParameter, ClpIKeyParameter;
@@ -446,13 +449,22 @@ begin
   Result := nil;
   SetLength(Result, Size);
   Offset := 0;
-  while Offset < Size do
-  begin
-    Piece := OpenWith(FFromPhone, Receive(FStream, High(word)), Concat(FTranscript, TPack.UInt32_To_BE(Offset)), Changed);
-    if (Length(Piece) = 0) or (Length(Piece) > Size - Offset) then
-      raise EPhone.Create('The phone sent something unexpected.');
-    Move(Piece[0], Result[Offset], Length(Piece));
-    Inc(Offset, Length(Piece));
+  DiagFmt('Phone: the vault comes, %d bytes.', [Size]);
+  try
+    while Offset < Size do
+    begin
+      Piece := OpenWith(FFromPhone, Receive(FStream, High(word)), Concat(FTranscript, TPack.UInt32_To_BE(Offset)), Changed);
+      if (Length(Piece) = 0) or (Length(Piece) > Size - Offset) then
+        raise EPhone.Create('The phone sent something unexpected.');
+      Move(Piece[0], Result[Offset], Length(Piece));
+      Inc(Offset, Length(Piece));
+    end;
+  except
+    on EStreamError do
+    begin
+      DiagFmt('Phone: the line ended after %d of %d bytes of the vault.', [Offset, Size]);
+      raise;
+    end;
   end;
   if not SameBytes(Sha256(Result), Copy(Head, 4, HashSize)) then
     raise EPhone.Create(Changed);
