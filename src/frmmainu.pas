@@ -56,6 +56,8 @@ type
     btnFirstPhone: TButton;
     btnFirstCopy: TButton;
     lblFirstNote: TLabel;
+    btnFirstUpdate: TButton;
+    btnFirstQuit: TButton;
     pgList: TPage;
     pnlTopList: TPanel;
     btnMenu: TSpeedButton;
@@ -286,6 +288,7 @@ type
     procedure FormDeactivate(Sender: TObject);
     procedure XMLPropStorageRestoreProperties(Sender: TObject);
     procedure XMLPropStorageSaveProperties(Sender: TObject);
+    procedure XMLPropStorageSavingProperties(Sender: TObject);
     procedure HomeWatchTimer(Sender: TObject);
     procedure TellAboutMounting;
     // A second copy of Agneta, which only hands over and ends.
@@ -907,6 +910,12 @@ begin
 end;
 
 // The window has a place of its own on each computer.
+// The folder may have gone while Agneta ran; the file is written after this.
+procedure TfrmMain.XMLPropStorageSavingProperties(Sender: TObject);
+begin
+  ForceDirectories(ExtractFilePath(SettingsFile));
+end;
+
 procedure TfrmMain.XMLPropStorageSaveProperties(Sender: TObject);
 begin
   SavePlace(Self, ComputerFile);
@@ -1240,7 +1249,7 @@ function TfrmMain.StatusText: string;
 begin
   // before the first vault there is nothing to be locked
   if FLocked then
-    Exit(BoolToStr(FileExists(FVault.FileName), 'Locked', ''));
+    Exit(BoolToStr(FileExists(FVault.FileName), 'Locked', ProgramText + ' · no vault yet'));
   Result := FVault.RevisionText;
   if FUnsaved then
     Result := Result + ' · not saved';
@@ -1318,7 +1327,7 @@ var
   Order: array of TControl;
   I: integer;
 begin
-  Order := [imgLock, lblLockTitle, lblLockInfo, edtMaster, btnUnlock, btnPhone, btnRecoveryUnlock, btnFirstNew, btnFirstPhone, btnFirstCopy, lblFirstNote];
+  Order := [imgLock, lblLockTitle, lblLockInfo, edtMaster, btnUnlock, btnPhone, btnRecoveryUnlock, btnFirstNew, btnFirstPhone, btnFirstCopy, lblFirstNote, btnFirstUpdate, btnFirstQuit];
   pgLock.DisableAlign;
   try
     for I := 0 to High(Order) do
@@ -1353,6 +1362,8 @@ begin
   btnFirstPhone.Visible := not HasVault and PhoneCanConnect;
   btnFirstCopy.Visible := not HasVault;
   lblFirstNote.Visible := not HasVault;
+  btnFirstUpdate.Visible := not HasVault;
+  btnFirstQuit.Visible := not HasVault;
   StackLock;
   edtMaster.Text := '';
   if HasVault then

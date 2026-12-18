@@ -182,6 +182,34 @@ object frmMain: TfrmMain
         Visible = False
         WordWrap = True
       end
+      object btnFirstUpdate: TButton
+        Left = 48
+        Height = 34
+        Top = 712
+        Width = 324
+        Align = alTop
+        BorderSpacing.Left = 96
+        BorderSpacing.Right = 96
+        BorderSpacing.Top = 16
+        Caption = 'Look for a newer Agneta...'
+        OnClick = mnuUpdateClick
+        TabOrder = 8
+        Visible = False
+      end
+      object btnFirstQuit: TButton
+        Left = 48
+        Height = 34
+        Top = 760
+        Width = 324
+        Align = alTop
+        BorderSpacing.Left = 96
+        BorderSpacing.Right = 96
+        BorderSpacing.Top = 8
+        Caption = 'Quit Agneta'
+        OnClick = mnuQuitClick
+        TabOrder = 9
+        Visible = False
+      end
     end
     object pgList: TPage
       object pnlTopList: TPanel
@@ -2588,6 +2616,7 @@ object frmMain: TfrmMain
     FileName = 'sessprops.xml'
     OnRestoreProperties = XMLPropStorageRestoreProperties
     OnSaveProperties = XMLPropStorageSaveProperties
+    OnSavingProperties = XMLPropStorageSavingProperties
     Left = 200
     Top = 560
   end
