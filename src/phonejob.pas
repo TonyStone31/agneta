@@ -112,20 +112,25 @@ type
 
   { TNearJob }
 
-  // Keeps a line to the phone open, and is done when the phone went away.
+  // Keeps a line to the phone open, and is done when the phone went away. A
+  // walk with a falling signal is only told, as the phone often stays near.
   TNearJob = class(TPhoneJob)
   private
     FWatch: TLeaveWatch;
-    FReason: string;
+    FReason, FLeaving: string;
     FHeld: boolean;
     FNews: longint;
+    FMissed: integer;        // calls in a row that found the phone without Agneta
     procedure Hold;
+    procedure TellLeaving(const Why: string);
   protected
     procedure Work; override;
   public
     destructor Destroy; override;
     // True once after something was changed on the phone.
     function PhoneChanged: boolean;
+    // Once after each time somebody seems to walk away with it: why, else ''.
+    function Leaving: string;
     property Held: boolean read FHeld;
     // Once it is done: why the phone counts as gone.
     property Reason: string read FReason;
@@ -358,6 +363,30 @@ begin
   Result := InterlockedExchange(FNews, 0) <> 0;
 end;
 
+function TNearJob.Leaving: string;
+begin
+  FLock.Enter;
+  try
+    Result := FLeaving;
+    FLeaving := '';
+  finally
+    FLock.Leave;
+  end;
+end;
+
+procedure TNearJob.TellLeaving(const Why: string);
+begin
+  Diag('Phone: ' + Why + '; the line stays.');
+  FWatch.Told;
+  FLock.Enter;
+  try
+    FLeaving := Why;
+    UniqueString(FLeaving);
+  finally
+    FLock.Leave;
+  end;
+end;
+
 // Returns when the line ends.
 procedure TNearJob.Hold;
 const
@@ -366,6 +395,7 @@ var
   Line: TPhoneLine;
   Level: integer;
   Since: QWord;
+  Why: string;
 begin
   Line := TPhoneLine.Create(FStream, FPhone);
   Since := GetTickCount64;
@@ -373,7 +403,9 @@ begin
     FWatch.Here;
     FHeld := True;
     Diag('Phone: the line is held.');
-    while not Terminated and (FWatch.Gone(GetTickCount64) = '') do
+    FMissed := 0;
+    while not Terminated do
+    begin
       if FStream.HasNews(LookEvery) then
         case Line.News of
           'walking': FWatch.Walking(GetTickCount64);
@@ -381,21 +413,35 @@ begin
         end
       else if PhoneSignal(FPhone.Address, Level) then
         FWatch.Signal(Level, GetTickCount64);
-    FReason := FWatch.Gone(GetTickCount64);
+      Why := FWatch.Gone(GetTickCount64);
+      if Why <> '' then
+        TellLeaving(Why);
+    end;
   finally
     FHeld := False;
     Line.Free;
-    DiagFmt('Phone: the line ended after %d s%s.', [(GetTickCount64 - Since) div 1000, IfThen(FReason <> '', ': ' + FReason, IfThen(Terminated, ', closed here', ''))]);
+    DiagFmt('Phone: the line ended after %d s%s.', [(GetTickCount64 - Since) div 1000, IfThen(Terminated, ', closed here', '')]);
   end;
 end;
 
 procedure TNearJob.Work;
 const
   AppMissing = 10 * 60000;
+  // it may only be starting again, after an update for example
+  FirstPauses: array[0..2] of integer = (10000, 30000, 60000);
   NotYetHere = 2 * 60000;
   Soon = 2000;
 var
   Pause: integer;
+
+  function NextPause: integer;
+  begin
+    Result := AppMissing;
+    if FMissed <= High(FirstPauses) then
+      Result := FirstPauses[FMissed];
+    Inc(FMissed);
+  end;
+
 begin
   FWatch := TLeaveWatch.Create;
   while not Terminated do
@@ -406,8 +452,8 @@ begin
         Hold
       else if FNear then
       begin
-        Diag('Phone: it answers, but its Agneta does not; again in 10 minutes.');
-        Pause := AppMissing;
+        Pause := NextPause;
+        DiagFmt('Phone: it answers, but its Agneta does not; again in %d seconds.', [Pause div 1000]);
       end;
     except
       on E: EStreamError do
@@ -415,14 +461,14 @@ begin
       on E: EPhone do
       begin
         Diag('Phone: ' + E.Message);
-        Pause := AppMissing;
+        Pause := NextPause;
       end;
     end;
     HangUp;
     if Terminated or (FReason <> '') then
       Exit;
     // when the phone itself answers, only its Agneta is not running
-    if Pause = AppMissing then
+    if Pause > Soon then
       FWatch.Here
     else
       FWatch.Lost(GetTickCount64);

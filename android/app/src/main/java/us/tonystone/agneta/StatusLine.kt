@@ -1,17 +1,17 @@
 package us.tonystone.agneta
 
 import android.os.SystemClock
-import android.text.SpannableStringBuilder
-import android.text.style.ForegroundColorSpan
+import android.content.res.ColorStateList
 import android.widget.TextView
 
 /**
- * The line at the bottom: the computers with a dot, then the vault. When both
- * do not fit, they take turns, and the letters flip over to dots and back as
- * one gives way to the other. flipline.pas does the same on the computer.
+ * The line at the bottom: the computers, then the vault. When both do not fit,
+ * they take turns, and the letters flip over to dots and back as one gives way
+ * to the other. A small phone stays at the left all the time: filled while a
+ * computer is connected, else an outline with a line through it. statusline.pas
+ * does the same on the computer.
  */
 class StatusLine(private val view: TextView) {
-    private var dot: Int? = null
     private var computers = ""
     private var vault = ""
     private var at = 0
@@ -20,8 +20,11 @@ class StatusLine(private val view: TextView) {
     private var flipStart = 0L
     private val tick = Runnable { draw() }
 
-    fun show(dot: Int?, computers: String, vault: String) {
-        this.dot = dot
+    /** No color without a computer, and no small phone then. */
+    fun show(color: Int?, isConnected: Boolean, computers: String, vault: String) {
+        val picture = if (color == null) 0 else if (isConnected) R.drawable.ic_phone_on else R.drawable.ic_phone_off
+        view.setCompoundDrawablesRelativeWithIntrinsicBounds(picture, 0, 0, 0)
+        view.compoundDrawableTintList = color?.let(ColorStateList::valueOf)
         this.computers = computers
         this.vault = vault
         draw()
@@ -33,13 +36,13 @@ class StatusLine(private val view: TextView) {
 
     private fun draw() {
         view.removeCallbacks(tick)
-        val room = view.width - view.paddingLeft - view.paddingRight
-        val whole = if (computers == "") vault else "●  $computers   ·   $vault"
+        val room = view.width - view.compoundPaddingLeft - view.compoundPaddingRight
+        val whole = if (computers == "") vault else "$computers   ·   $vault"
         val turns = computers != "" && room > 0 && view.paint.measureText(whole) > room
         if (!turns) {
             at = 0
             flipStart = 0
-            view.text = withDot(whole, computers != "")
+            view.text = whole
             if (room <= 0) view.post(tick)  // not laid out yet
             return
         }
@@ -51,22 +54,12 @@ class StatusLine(private val view: TextView) {
             flipStart = now
         }
         var shown = part(at)
-        var withDot = at == 0
         if (flipStart > 0) {
             val progress = (now - flipStart).toDouble() / FLIP
-            if (progress >= 1) flipStart = 0 else {
-                shown = flipText(flipFrom, shown, progress)
-                if (progress < 0.5) withDot = at == 1
-            }
+            if (progress >= 1) flipStart = 0 else shown = flipText(flipFrom, shown, progress)
         }
-        view.text = withDot(if (withDot) "●  $shown" else "     $shown", withDot)
+        view.text = shown
         view.postDelayed(tick, if (flipStart > 0) 30L else 500L)
-    }
-
-    private fun withDot(text: String, colored: Boolean): CharSequence {
-        val color = dot
-        if (!colored || color == null || !text.startsWith("●")) return text
-        return SpannableStringBuilder(text).apply { setSpan(ForegroundColorSpan(color), 0, 1, 0) }
     }
 
     private companion object {

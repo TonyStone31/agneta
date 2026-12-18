@@ -27,6 +27,8 @@ type
     procedure Walking(Tick: QWord);
     // How strong the radio hears it, in decibels.
     procedure Signal(Level: integer; Tick: QWord);
+    // The walk was acted on. It takes another one to count again.
+    procedure Told;
     // Why it counts as gone, or ''. One that was never here cannot leave.
     function Gone(Tick: QWord): string;
     property Seen: boolean read FSeen;
@@ -66,6 +68,11 @@ end;
 procedure TLeaveWatch.Walking(Tick: QWord);
 begin
   FWalkedAt := Tick;
+end;
+
+procedure TLeaveWatch.Told;
+begin
+  FWalkedAt := 0;
 end;
 
 procedure TLeaveWatch.Signal(Level: integer; Tick: QWord);

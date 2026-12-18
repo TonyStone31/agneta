@@ -90,7 +90,7 @@ class MainActivity : OpenActivity() {
         }
     }
 
-    /** The computers with a dot for how they are, then the vault. The desktop's status bar says the same. */
+    /** The computers with a color for how they are, then the vault. The desktop's status bar says the same. */
     private fun showStatusLine(line: StatusLine, vault: String) {
         // by computer, with the names they have now
         val here = store.computers.filter { Talks.connected.containsKey(it.mark) }
@@ -101,7 +101,7 @@ class MainActivity : OpenActivity() {
             here.size > 1 -> DOT_HERE to "${here.size} computers are connected"
             else -> DOT_AWAY to "No computer connected"
         }
-        line.show(dot, computers, vault)
+        line.show(dot, here.isNotEmpty() || Talks.doing != "", computers, vault)
     }
 
     override fun onStop() {
