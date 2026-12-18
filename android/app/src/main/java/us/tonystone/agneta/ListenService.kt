@@ -123,14 +123,25 @@ class ListenService : Service() {
                     'P' -> pair(wire, first, socket)
                     'U' -> unlock(wire, first, input)
                     'H' -> hold(wire, first, input)
-                    'V' -> takeDelivery(wire, first, Delivery.VERSION) { receiveVault(wire, first, socket, it) }
-                    'A' -> takeDelivery(wire, first, Delivery.APP_VERSION) { receiveApp(wire, first, socket, it) }
+                    'V' -> takeDelivery(wire, first, Delivery.VERSION) { receiveVault(wire, first, socket, it) }.also { lastWords(wire, socket) }
+                    'A' -> takeDelivery(wire, first, Delivery.APP_VERSION) { receiveApp(wire, first, socket, it) }.also { lastWords(wire, socket) }
                 }
             }
         } catch (e: Exception) {
             Log.i(TAG, "connection ended: ${e.message}")
         } finally {
             Talks.main.removeCallbacks(late)
+        }
+    }
+
+    /** The line stays until the computer has read the last of it, a while at most. */
+    private fun lastWords(wire: Wire, socket: Closeable) {
+        val limit = Runnable { runCatching { socket.close() } }
+        Talks.main.postDelayed(limit, LAST_WORDS_SECONDS * 1000)
+        try {
+            wire.waitForEnd()
+        } finally {
+            Talks.main.removeCallbacks(limit)
         }
     }
 
@@ -347,6 +358,7 @@ class ListenService : Service() {
         private const val ASK_SECONDS = 60L
         /** How long a computer waits while the phone talks with another. */
         private const val TURN_SECONDS = 20L
+        private const val LAST_WORDS_SECONDS = 15L
         private const val PAIRING_SECONDS = 180L
         private const val DELIVERY_SECONDS = 300L
         private const val APP_SECONDS = 600L

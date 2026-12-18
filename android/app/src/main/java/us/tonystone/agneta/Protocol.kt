@@ -39,6 +39,14 @@ class Wire(input: InputStream, private val output: OutputStream) {
         if (size == 0 || size > limit) throw ProtocolError("bad length")
         return ByteArray(size).also(input::readFully)
     }
+
+    /**
+     * Until the computer hangs up, which it does once it has everything.
+     * Android may drop what is still on its way when the phone closes first.
+     */
+    fun waitForEnd() {
+        runCatching { while (input.read() >= 0) Unit }
+    }
 }
 
 object Crypto {
