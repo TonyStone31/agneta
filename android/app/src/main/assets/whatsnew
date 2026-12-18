@@ -1,3 +1,10 @@
+0.7.23
+On Windows, copying the vault from the phone works again; the memory guard from 0.7.22 had shut out the Bluetooth library.
+The first screen, before there is a vault, can look for a newer Agneta, and its status bar shows the version.
+Quitting from the tray no longer warns about the settings when their folder went away.
+The phone app waits until the computer has read everything before it hangs up, so the end of a vault is no longer lost on its way to Windows.
+Copying the vault from the phone says which paired phones it looks for, with shorter steps, and waits for Allow without fetching the whole vault again and again.
+The first screen has a Quit button.
 0.7.22
 Agneta can live on a USB stick: the programs for Linux, Windows and macOS side by side, with one vault. Each computer keeps its own place for the window. Pull the stick out and Agneta clears the clipboard and ends. On Linux and macOS it can start when the stick goes in.
 Its files are in folders now, beside the program: vault, settings, computers and logs.
