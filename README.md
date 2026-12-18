@@ -148,9 +148,10 @@ Keep a copy of important passwords elsewhere too.
   Agneta runs, the stick takes nothing along that was open: Agneta clears the
   clipboard and ends. On Linux and macOS it can start when the stick goes in
   (Settings); Windows has no such start for a program on a stick.
-- **Memory**: memory that Agneta gives back is wiped first. Other programs of
-  the same user cannot read its memory, and it leaves no crash dump. On Linux
-  it stays out of swap when the system allows that much memory to be held.
+- **Memory**: memory that Agneta gives back is wiped first, and it leaves no
+  crash dump. On Linux and macOS other programs of the same user cannot read
+  its memory. On Linux it stays out of swap when the system allows that much
+  memory to be held.
 - **Logins by themselves**: when a login box gets the focus, Agneta puts a
   frame around it and a panel with the logins for it beside it. A click types the login in, on a
   web page the user name and the password, whichever box you were in. The

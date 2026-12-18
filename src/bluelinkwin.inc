@@ -100,7 +100,7 @@ var
   Query: TWSAQuerySetW;
   Answer: array[0..511] of QWord;
   Found: PWSAQuerySetW;
-  Size: DWORD;
+  Size, Port: DWORD;
   Lookup: THandle;
   Context: unicodestring;
 begin
@@ -120,7 +120,12 @@ begin
     if WSALookupServiceNextW(Lookup, LUP_RETURN_ADDR, Size, Found) <> 0 then
       Exit(WSA_E_NO_MORE);
     if (Found^.dwNumberOfCsAddrs > 0) and (Found^.lpcsaBuffer <> nil) and (Found^.lpcsaBuffer^.RemoteAddr.lpSockaddr <> nil) then
-      Channel := PBthAddress(Found^.lpcsaBuffer^.RemoteAddr.lpSockaddr)^.Port;
+    begin
+      Port := PBthAddress(Found^.lpcsaBuffer^.RemoteAddr.lpSockaddr)^.Port;
+      // a port it does not give, BT_PORT_ANY, is all ones
+      if (Port >= 1) and (Port <= 30) then
+        Channel := Port;
+    end;
     if Channel in [1..30] then
       Result := 0
     else
@@ -200,7 +205,9 @@ var
   Info: TDeviceInfo;
   Find: THandle;
   Phone: TKnownPhone;
-  Error: integer;
+  Error: DWORD;
+  Params: TFindRadioParams;
+  Radio, RadioFind: THandle;
 begin
   Result := nil;
   if not Assigned(FindFirstRadio) then
@@ -211,11 +218,34 @@ begin
   Info := Default(TDeviceInfo);
   Info.Size := SizeOf(Info);
   Find := FindFirstDevice(Search, Info);
+  Radio := 0;
   if Find = 0 then
   begin
     Error := GetLastError;
+    // some drivers list the devices only when asked with their radio
+    if Error <> NoMoreItems then
+    begin
+      Params.Size := SizeOf(Params);
+      RadioFind := FindFirstRadio(@Params, Radio);
+      if RadioFind <> 0 then
+      begin
+        FindRadioClose(RadioFind);
+        Search.Radio := Radio;
+        Info := Default(TDeviceInfo);
+        Info.Size := SizeOf(Info);
+        Find := FindFirstDevice(Search, Info);
+        if Find = 0 then
+          Error := GetLastError;
+      end;
+    end;
+  end;
+  if Find = 0 then
+  begin
+    if Radio <> 0 then
+      CloseHandle(Radio);
+    // codes from Windows can be past what an integer holds
     if (Error <> NoMoreItems) and (PhonesSaid <> -2) then
-      DiagFmt('Phone: the paired devices could not be listed (error %d).', [Error]);
+      DiagFmt('Phone: the paired devices could not be listed (error $%s).', [IntToHex(Error, 8)]);
     PhonesSaid := -2;
     Exit;
   end;
@@ -232,6 +262,8 @@ begin
     until not FindNextDevice(Find, Info);
   finally
     FindDeviceClose(Find);
+    if Radio <> 0 then
+      CloseHandle(Radio);
   end;
   if PhonesSaid <> Length(Result) then
     DiagFmt('Phone: %d paired phones.', [Length(Result)]);
