@@ -1,3 +1,11 @@
+0.7.22
+Agneta can live on a USB stick: the programs for Linux, Windows and macOS side by side, with one vault. Each computer keeps its own place for the window. Pull the stick out and Agneta clears the clipboard and ends. On Linux and macOS it can start when the stick goes in.
+Its files are in folders now, beside the program: vault, settings, computers and logs.
+A double click on the tray icon opens the window; a single click no longer does.
+A small phone at the left of the status bar shows whether the phone is connected, on the computer and in the app.
+The line to the phone stays when the phone only seems to walk away, and Agneta waits for the app after an update.
+Files dropped on an entry are attached to it.
+Memory that Agneta gives back is wiped first, and other programs cannot look into it.
 0.7.21
 Agneta offers to save a login you signed in with, also after you closed its list at the password box. While the vault is locked, a small notice offers to unlock it first.
 It asks when you sign in with a password that is not the saved one.
