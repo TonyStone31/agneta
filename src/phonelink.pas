@@ -151,13 +151,11 @@ function Sha256(const Data: TBytes): TBytes;
 implementation
 
 uses
-  Math, fpjson, jsonparser, ApkVersion, DiagLog, VaultCrypt, QuantumKeys, ClpBigInteger, ClpIECCommon, ClpIX9ECAsn1Objects, ClpECNamedCurveTable,
-  ClpECParameters, ClpIECParameters, ClpECGenerators, ClpIECGenerators, ClpIAsymmetricCipherKeyPair,
-  ClpECDHBasicAgreement, ClpIECDHBasicAgreement, ClpBigIntegerUtilities, ClpDigestUtilities, ClpPack,
-  ClpMacUtilities, ClpKeyParameter, ClpIKeyParameter;
+  Math, fpjson, jsonparser, ApkVersion, DiagLog, VaultCrypt, QuantumKeys, CurveKeys, ClpDigestUtilities, ClpPack, ClpMacUtilities, ClpKeyParameter,
+  ClpIKeyParameter;
 
 const
-  PointSize = 65;
+  PointSize = CurvePointSize;
   NonceSize = 16;
   HashSize = 32;
   SecretSize = 32;
@@ -198,50 +196,13 @@ begin
   Result := Format('%.*d', [Digits, int64(N) mod Round(IntPower(10, Digits))]);
 end;
 
-{ Keys on the curve P-256 }
-
-var
-  Domain: IECDomainParameters;
-
-function Curve: IECDomainParameters;
-var
-  X9: IX9ECParameters;
-begin
-  if Domain = nil then
-  begin
-    X9 := TECNamedCurveTable.GetByName('secp256r1');
-    Domain := TECDomainParameters.Create(X9.Curve, X9.G, X9.N, X9.H);
-  end;
-  Result := Domain;
-end;
-
-procedure NewKeys(out PrivateKey, Point: TBytes);
-var
-  Maker: IECKeyPairGenerator;
-  Pair: IAsymmetricCipherKeyPair;
-begin
-  Maker := TECKeyPairGenerator.Create('ECDH');
-  Maker.Init(TECKeyGenerationParameters.Create(Curve, SecureRng) as IECKeyGenerationParameters);
-  Pair := Maker.GenerateKeyPair;
-  PrivateKey := TBigIntegerUtilities.AsUnsignedByteArray(HashSize, (Pair.Private as IECPrivateKeyParameters).D);
-  Point := (Pair.Public as IECPublicKeyParameters).Q.GetEncoded(False);
-end;
-
+// The secret from our private key and the phone's point.
 function Agree(const PrivateKey, Point: TBytes): TBytes;
-var
-  Agreement: IECDHBasicAgreement;
-  Theirs: IECPublicKeyParameters;
 begin
-  if (Length(Point) <> PointSize) or (Point[0] <> 4) then
-    raise EPhone.Create('The phone sent a bad key.');
   try
-    // refuses a point that is not on the curve
-    Theirs := TECPublicKeyParameters.Create('ECDH', Curve.Curve.DecodePoint(Point), Curve);
-    Agreement := TECDHBasicAgreement.Create;
-    Agreement.Init(TECPrivateKeyParameters.Create('ECDH', TBigInteger.Create(1, PrivateKey), Curve) as IECPrivateKeyParameters);
-    Result := TBigIntegerUtilities.AsUnsignedByteArray(HashSize, Agreement.CalculateAgreement(Theirs));
+    Result := CurveSecret(PrivateKey, Point);
   except
-    on E: Exception do
+    on E: ECurveKey do
       raise EPhone.Create('The phone sent a bad key.');
   end;
 end;
@@ -299,7 +260,7 @@ begin
   inherited Create;
   FStream := AStream;
   Name := BytesOf(Copy(ComputerName, 1, 60));
-  NewKeys(PrivateKey, Point);
+  NewCurveKeys(PrivateKey, Point);
   Own := Concat(Point, RandomBytes(NonceSize));
   Send(AStream, Concat(BytesOf('P'), TBytes.Create(2), Sha256(Concat(BytesOf(PairingText), Own, Name)), Name));
   Answer := ReceiveLetter(AStream, 'p', 2048);
@@ -342,7 +303,7 @@ var
 begin
   inherited Create;
   FPhone := APhone;
-  NewKeys(FPrivate, Point);
+  NewCurveKeys(FPrivate, Point);
   Signed := Concat(BytesOf('U'), TBytes.Create(1), APhone.ID, Point, RandomBytes(NonceSize));
   FMessage := Concat(Signed, Hmac(APhone.ChannelKey, Concat(BytesOf('ask'), Signed)));
   FNumber := NumberOf(FMessage, 4);
@@ -396,7 +357,7 @@ var
 begin
   inherited Create;
   FStream := AStream;
-  NewKeys(PrivateKey, Point);
+  NewCurveKeys(PrivateKey, Point);
   Request := Concat(BytesOf(Kind), TBytes.Create(Version), Phone.ID, Point, RandomBytes(NonceSize));
   Request := Concat(Request, Hmac(Phone.ChannelKey, Concat(BytesOf('ask'), Request)));
   Send(AStream, Request);

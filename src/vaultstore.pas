@@ -37,7 +37,9 @@ type
     efHolder, efCardNumber, efExpiry, efCardCode, efPin,
     // a person, for forms that ask who and where; the birthday is yyyy-mm-dd
     efFirstName, efMiddleName, efLastName, efCompany, efBirthday, efEmail, efPhone,
-    efStreet, efStreet2, efCity, efRegion, efPostCode, efCountry);
+    efStreet, efStreet2, efCity, efRegion, efPostCode, efCountry,
+    // a login's passkey, as passkeys.pas writes it
+    efPasskey);
   // What every entry has had from the start.
   TCommonField = efName..efGroup;
   TEntryFields = set of TEntryField;
@@ -260,12 +262,12 @@ const
   KindKeys: array[TEntryKind] of string = ('login', 'note', 'card', 'person');
   FieldKeys: array[TEntryField] of string =
     ('name', 'url', 'username', 'password', 'totp', 'notes', 'group', 'holder', 'cardnumber', 'expiry', 'cardcode', 'pin', 'firstname',
-    'middlename', 'lastname', 'company', 'birthday', 'email', 'phone', 'street', 'street2', 'city', 'region', 'postcode', 'country');
+    'middlename', 'lastname', 'company', 'birthday', 'email', 'phone', 'street', 'street2', 'city', 'region', 'postcode', 'country', 'passkey');
   // The ones a kind of entry has of its own.
   CardFields = [efHolder..efPin];
   PersonFields = [efFirstName..efCountry];
   // Hidden on the screen until asked for, and cleared from the clipboard.
-  SecretFields = [efPassword, efTOTP, efCardNumber, efCardCode, efPin];
+  SecretFields = [efPassword, efTOTP, efCardNumber, efCardCode, efPin, efPasskey];
   FavoritePart = 'favorite';
   DeletedPart = 'deleted';
   ProgramsPart = 'programs';
@@ -280,10 +282,12 @@ uses
   {$IFNDEF ANDROID}, LastPassImport{$ENDIF};
 
 const
-  // 2 has cards and people. A vault without them is still written as 1. An
-  // Agneta that does not know them refuses the file, where it would otherwise
-  // read them as logins and save them without their numbers.
-  VaultFormat = 2;
+  // 2 has cards and people, 3 passkeys. A vault is written with the lowest
+  // number it needs. An Agneta that does not know them refuses the file, where
+  // it would otherwise read cards as logins and save them without their
+  // numbers, or save logins without their passkeys.
+  VaultFormat = 3;
+  CardFormat = 2;
   FirstFormat = 1;
   StampFormat = 'yyyy-mm-dd"T"hh":"nn":"ss"."zzz"Z"';
   BackupPrefix = 'vault-';
@@ -633,8 +637,10 @@ var
   begin
     Result := FirstFormat;
     for Entry in FEntries do
-      if Entry.Kind in [ekCard, ekPerson] then
-        Exit(VaultFormat);
+      if Entry[efPasskey] <> '' then
+        Exit(VaultFormat)
+      else if Entry.Kind in [ekCard, ekPerson] then
+        Result := CardFormat;
   end;
 
   // An empty list is left out.

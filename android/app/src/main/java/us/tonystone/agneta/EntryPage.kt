@@ -31,6 +31,7 @@ class EntryPage(private val pieces: Pieces, private val entry: Entry, private va
         if (entry.user != "") field("User name", entry.user, types = true)
         if (entry.password != "") field("Password", entry.password, hidden = true, types = true)
         if (entry.codeSecret != "") codeField(entry.codeSecret)
+        if (entry.passkey != "") field("Passkey", "For " + Passkeys.siteOf(entry.passkey), copies = false)
         if (entry.url != "") {
             val row = field("Website", entry.url, types = true)
             webAddress(entry.url)?.let { address -> row.addView(pieces.icon(R.drawable.ui_open_website, "Open the website") { browse(address) }) }
@@ -187,7 +188,9 @@ class EntryPage(private val pieces: Pieces, private val entry: Entry, private va
                     "birthday" -> birthday(old.value)
                     else -> old.value
                 }
-                field(if (until == null) name else "$name, until $until", old.value, hidden = old.field in SECRET_FIELDS, at = at++, shownAs = shown)
+                // a passkey's key is of no use to the eye
+                if (old.field == "passkey") field(if (until == null) name else "$name, until $until", "For " + Passkeys.siteOf(old.value), copies = false, at = at++)
+                else field(if (until == null) name else "$name, until $until", old.value, hidden = old.field in SECRET_FIELDS, at = at++, shownAs = shown)
             }
         }
     }
@@ -202,12 +205,12 @@ val FIELD_NAMES = mapOf("name" to "Name", "url" to "Website", "username" to "Use
     "holder" to "Name on the card", "cardnumber" to "Card number", "expiry" to "Good through", "cardcode" to "Security code", "pin" to "PIN",
     "firstname" to "First name", "middlename" to "Middle name", "lastname" to "Last name", "company" to "Company", "birthday" to "Birthday",
     "email" to "Email", "phone" to "Phone", "street" to "Street", "street2" to "Street, second line", "city" to "City",
-    "region" to "State or region", "postcode" to "ZIP or postal code", "country" to "Country")
+    "region" to "State or region", "postcode" to "ZIP or postal code", "country" to "Country", "passkey" to "Passkey")
 
 // CardFields, PersonFields and SecretFields in vaultstore.pas
 val CARD_FIELDS = listOf("holder", "cardnumber", "expiry", "cardcode", "pin")
 val PERSON_FIELDS = listOf("firstname", "middlename", "lastname", "company", "birthday", "email", "phone", "street", "street2", "city", "region", "postcode", "country")
-val SECRET_FIELDS = listOf("password", "totp", "cardnumber", "cardcode", "pin")
+val SECRET_FIELDS = listOf("password", "totp", "cardnumber", "cardcode", "pin", "passkey")
 
 fun fullName(value: (String) -> String?) = listOf("firstname", "middlename", "lastname").mapNotNull { value(it)?.trim()?.ifEmpty { null } }.joinToString(" ")
 
@@ -219,6 +222,6 @@ fun webAddress(url: String): Uri? {
 
 /** Everything a page shows of an entry. */
 private val Entry.values get() = listOf(kind, more, favorite, name, url, user, password, codeSecret, notes, group, extra, attachments, programs,
-    earlier.map { listOf(it.until, it.field, it.value) }, created, modified, passwordSet)
+    earlier.map { listOf(it.until, it.field, it.value) }, created, modified, passwordSet, passkey)
 
 fun Entry.isSameAs(other: Entry) = values == other.values

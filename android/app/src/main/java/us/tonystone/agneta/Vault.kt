@@ -49,7 +49,9 @@ class Entry(
     val programs: List<String>, val earlier: List<Earlier>, val created: String, val modified: String, val passwordSet: String,
     private val iconData: String, val deleted: String = "",
     /** What a card or a person has besides, by the names in the file. */
-    val more: Map<String, String> = emptyMap()
+    val more: Map<String, String> = emptyMap(),
+    /** A login's passkey as passkeys.pas writes it, or "". */
+    val passkey: String = ""
 ) {
     val isNote get() = kind == Kind.Note
     val isLogin get() = kind == Kind.Login
@@ -124,6 +126,18 @@ object Vault {
     private external fun score(page: ByteArray, saved: ByteArray): Int
     private external fun kemPublic(seed: ByteArray): ByteArray
     private external fun kemReceive(seed: ByteArray, sealed: ByteArray): ByteArray
+    private external fun passkeyNew(site: ByteArray, user: ByteArray, algorithms: ByteArray, verified: Boolean): ByteArray
+    private external fun passkeySign(line: ByteArray, hash: ByteArray, verified: Boolean): ByteArray
+    private external fun passkeyFits(site: ByteArray, host: ByteArray): Int
+
+    /** See passkeys.pas. The line for the entry, then the credential ID, authenticator data, attestation object, public key and algorithm. */
+    @Synchronized fun newPasskey(site: String, user: ByteArray, algorithms: List<Int>, verified: Boolean) =
+        String(passkeyNew(site.toByteArray(), user, algorithms.joinToString(",").toByteArray(), verified)).split('\n')
+    /** The site, then the credential ID, user handle, authenticator data and signature. */
+    @Synchronized fun signWithPasskey(line: String, hash: ByteArray, verified: Boolean): List<String> =
+        line.toByteArray().let { bytes -> try { String(passkeySign(bytes, hash, verified)).split('\n') } finally { bytes.fill(0) } }
+    /** Whether a page of host may use the passkeys of site. */
+    @Synchronized fun passkeyFitsHost(site: String, host: String) = passkeyFits(site.toByteArray(), host.toByteArray()) == 1
 
     /** For the pairing; quantumkeys.pas says more. */
     @Synchronized fun kemKey(seed: ByteArray) = kemPublic(seed)
@@ -626,7 +640,8 @@ object Vault {
                 o.objects("history").map { Earlier(it.optString("when"), it.optString("field"), it.optString("value")) }.filter { it.value != "" },
                 o.optString("created"), o.optString("modified"), o.optString("passwordset"),
                 icons[hostOf(o.optString("url"))] ?: "", o.optString("deleted"),
-                (CARD_FIELDS + PERSON_FIELDS).associateWith { o.optString(it) }.filterValues { it != "" }
+                (CARD_FIELDS + PERSON_FIELDS).associateWith { o.optString(it) }.filterValues { it != "" },
+                o.optString("passkey")
             )
         }.inOrder()
         return Triple(entries, all.optInt("revision"), all.objects("made").map { Made(it.optString("password"), it.optString("site"), it.optString("when")) })
@@ -636,7 +651,7 @@ object Vault {
     private fun kindOf(key: String) = if (key == "") Kind.Login else Kind.entries.find { it.key == key } ?: throw VaultException(NEWER)
 
     // VaultFormat in vaultstore.pas, and its words
-    private const val VAULT_FORMAT = 2
+    private const val VAULT_FORMAT = 3
     private const val NEWER = "This vault was written by a newer Agneta. Update this copy first."
 
     /** As the computer has it: lower case, no www. and no port. */

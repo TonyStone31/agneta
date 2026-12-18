@@ -264,7 +264,7 @@ check them before you choose. ✓ yes, ◐ partly or on some plans,
 | No account, no server | ✓ | ✗ | ✗ | ◐ | ✓ | ✗ | ✗ | ✓ |
 | Sync without the Internet | ✓ | ✗ | ✗ | ◐ | ◐ | ✗ | ✗ | ✓ |
 | Linux app | ✓ | ✗ | ✓ | ✓ | ✓ | ✓ | ✗ | ✓ |
-| Windows and Mac apps | ◐ | ✓ | ✓ | ✓ | ✓ | ✓ | ◐ | ✓ |
+| Windows and Mac apps | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ◐ | ✓ |
 | Android app | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | iPhone app | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Fills logins in the browser | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -395,8 +395,8 @@ Android. The automated checks run on all three desktops too. ✓ works,
 | A new login offered for saving once the form is sent | ✓ | ✓ | ✓ |
 | One-time code boxes recognized and filled | ✓ | ✓ | ✓ |
 | A new password made and filled in on sign-up pages | ✓ | ✓ | ✓ (Safari) |
-| The phone unlocks the computer | ✓ | | ✗ |
-| Locks when the phone walks away | ✓ | | ✗ |
+| The phone unlocks the computer | ✓ | ✓ | ✗ |
+| Locks when the phone walks away | ✓ | ✓ | ✗ |
 | The phone types into it as a keyboard | ✓ | ✓ | |
 | Updates itself | ✓ | ✓ | ✓ |
 | Runs from a USB stick | ✓ | ✓ | |
@@ -423,8 +423,7 @@ vault, fills logins in other apps, unlocks the computer and types into it.
 
 - Logins are not offered by themselves in terminals. The hotkey works
   everywhere.
-- The phone does not connect to a Mac over Bluetooth yet. On Windows that is
-  new and has not been tried with a real phone.
+- The phone does not connect to a Mac over Bluetooth yet.
 - The Windows and macOS builds are not signed, so Windows SmartScreen and
   macOS Gatekeeper warn the first time. Apple silicon has not been tried.
 - Global hotkeys are not available on Wayland sessions yet; LazHIDControl

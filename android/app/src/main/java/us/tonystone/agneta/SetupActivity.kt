@@ -230,6 +230,9 @@ class SetupActivity : Activity() {
             if (FillSetupActivity.isPossible(this)) page.row("Fill in logins", if (FillSetupActivity.isOn(this)) "On, in apps and the browser" else "Off. Tap to let Agneta fill in apps and the browser", icon = R.drawable.ic_key) {
                 startActivity(Intent(this, FillSetupActivity::class.java))
             }
+            if (Passkeys.isPossible()) page.row("Passkeys", if (Passkeys.isOn(this)) "On. Sites that offer passkeys can keep them in Agneta" else "Off. Tap, then pick Agneta to keep the passkeys of sites", icon = R.drawable.ic_key) {
+                Passkeys.openSettings(this)
+            }
             if (store.opens(Vault.sealed(this)) == null && MasterActivity.canUseFinger(this))
                 page.row("Open them with your fingerprint or face", "Off. Only the master password opens them now", icon = R.drawable.ic_key) { MasterActivity.start(this, MasterActivity.Task.Finger) }
             page.row("Change the master password", icon = R.drawable.ic_key) { MasterActivity.start(this, MasterActivity.Task.Change) }

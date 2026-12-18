@@ -21,7 +21,8 @@ uses
   LastPassNotes,
   CoreProcs,
   QuantumKeys,
-  SiteMatch;
+  SiteMatch,
+  Passkeys;
 
   function FromJava(Env: PJNIEnv; A: jbyteArray): TBytes;
   begin
@@ -693,6 +694,70 @@ uses
     end;
   end;
 
+  // A new passkey for a site. Algorithms are the COSE numbers the site offers,
+  // with commas. The answer has lines: the line for the entry, then base64url
+  // of the credential ID, the authenticator data, the attestation object, the
+  // public key, and the algorithm.
+  function PasskeyNew(Env: PJNIEnv; This: jobject; ASite, AUser, AnAlgorithms: jbyteArray; Verified: jboolean): jbyteArray; cdecl;
+  var
+    Made: TNewPasskey;
+    Algorithms: array of integer;
+    Part: string;
+  begin
+    Result := nil;
+    try
+      Algorithms := nil;
+      for Part in BytesToText(FromJava(Env, AnAlgorithms)).Split([',']) do
+        Algorithms := Concat(Algorithms, [StrToIntDef(Trim(Part), 0)]);
+      Made := NewPasskey(BytesToText(FromJava(Env, ASite)), FromJava(Env, AUser), Algorithms, Verified <> 0);
+      Result := ToJava(Env, BytesOf(string.Join(#10, [Made.Line, Base64Url(Made.Passkey.ID), Base64Url(Made.AuthenticatorData),
+        Base64Url(Made.AttestationObject), Base64Url(Made.PublicKey), IntToStr(Made.Passkey.Algorithm)])));
+      Wipe(Made.Passkey.PrivateKey);
+    except
+      on E: Exception do
+        Fail(Env, E);
+    end;
+  end;
+
+  // Signs in with the passkey of an entry. The answer has lines: the site,
+  // then base64url of the credential ID, the user handle, the authenticator
+  // data and the signature.
+  function PasskeySign(Env: PJNIEnv; This: jobject; ALine, AHash: jbyteArray; Verified: jboolean): jbyteArray; cdecl;
+  var
+    Line: TBytes;
+    Key: TPasskey;
+    Signed: TPasskeySignature;
+  begin
+    Result := nil;
+    Line := FromJava(Env, ALine);
+    try
+      try
+        Key := ReadPasskeyLine(BytesToText(Line));
+        Signed := SignWithPasskey(Key, FromJava(Env, AHash), Verified <> 0);
+        Result := ToJava(Env, BytesOf(string.Join(#10, [Key.Site, Base64Url(Key.ID), Base64Url(Key.User), Base64Url(Signed.AuthenticatorData),
+          Base64Url(Signed.Signature)])));
+        Wipe(Key.PrivateKey);
+      finally
+        Wipe(Line);
+      end;
+    except
+      on E: Exception do
+        Fail(Env, E);
+    end;
+  end;
+
+  // 1 when a page of Host may use passkeys of Site.
+  function PasskeyFits(Env: PJNIEnv; This: jobject; ASite, AHost: jbyteArray): jint; cdecl;
+  begin
+    Result := 0;
+    try
+      Result := Ord(SiteFitsHost(BytesToText(FromJava(Env, ASite)), BytesToText(FromJava(Env, AHost))));
+    except
+      on E: Exception do
+        Fail(Env, E);
+    end;
+  end;
+
   // For the pairing.
   function KemKey(Env: PJNIEnv; This: jobject; ASeed: jbyteArray): jbyteArray; cdecl;
   var
@@ -787,6 +852,9 @@ exports
   Open Name 'Java_us_tonystone_agneta_Vault_open',
   Changed Name 'Java_us_tonystone_agneta_Vault_changed',
   WithComputer Name 'Java_us_tonystone_agneta_Vault_withComputer',
-  Code Name 'Java_us_tonystone_agneta_Vault_code';
+  Code Name 'Java_us_tonystone_agneta_Vault_code',
+  PasskeyNew Name 'Java_us_tonystone_agneta_Vault_passkeyNew',
+  PasskeySign Name 'Java_us_tonystone_agneta_Vault_passkeySign',
+  PasskeyFits Name 'Java_us_tonystone_agneta_Vault_passkeyFits';
 
 end.

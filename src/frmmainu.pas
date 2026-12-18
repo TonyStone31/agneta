@@ -1327,7 +1327,8 @@ var
   Order: array of TControl;
   I: integer;
 begin
-  Order := [imgLock, lblLockTitle, lblLockInfo, edtMaster, btnUnlock, btnPhone, btnRecoveryUnlock, btnFirstNew, btnFirstPhone, btnFirstCopy, lblFirstNote, btnFirstUpdate, btnFirstQuit];
+  Order := [imgLock, lblLockTitle, lblLockInfo, edtMaster, btnUnlock, btnPhone, btnRecoveryUnlock, btnFirstNew, btnFirstPhone, btnFirstCopy,
+    lblFirstNote, btnFirstUpdate, btnFirstQuit];
   pgLock.DisableAlign;
   try
     for I := 0 to High(Order) do
@@ -3942,6 +3943,9 @@ begin
   lblEntryInfo.Caption := '';
   if Entry.PasswordSet <> '' then
     lblEntryInfo.Caption := 'Password set ' + FormatDateTime('d mmm yyyy', UniversalTimeToLocal(StampToUtc(Entry.PasswordSet))) + LineEnding;
+  // the phone signs in with it; the site is the first part of the line
+  if Entry[efPasskey] <> '' then
+    lblEntryInfo.Caption := lblEntryInfo.Caption + 'Passkey for ' + Copy(Entry[efPasskey], 1, Pos(' ', Entry[efPasskey] + ' ') - 1) + ', on the phone' + LineEnding;
   for I := 0 to High(Entry.Extra) do
     lblEntryInfo.Caption := lblEntryInfo.Caption + Entry.Extra[I].Name + ': ' + Entry.Extra[I].Value + LineEnding;
   btnFavorite.ImageIndex := IfThen(FFavorite, icFavoriteFilled, icFavorite);
