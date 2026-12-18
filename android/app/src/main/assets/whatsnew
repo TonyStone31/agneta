@@ -1,3 +1,10 @@
+0.7.21
+Agneta offers to save a login you signed in with, also after you closed its list at the password box. While the vault is locked, a small notice offers to unlock it first.
+It asks when you sign in with a password that is not the saved one.
+"Not for this site" lasts, in every copy of the vault. Settings, "Sites not asked about", lists those sites and takes them back.
+Saving a login can be offered on pages without encryption too, for a router at home, when Settings says so.
+The plus button asks what to add: a login, a note, a card or a person.
+Update the phone as well: an older phone app forgets the sites Agneta should leave alone.
 0.7.20
 Update Agneta on all your computers and your phone before you add a card or a person: an older one cannot open a vault that has them.
 Payment cards, with their security code and PIN, and people with name, address, phone and email have a place in the vault, on the computer and on the phone. They are not filled into web pages yet.
