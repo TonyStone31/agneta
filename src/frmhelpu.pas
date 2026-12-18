@@ -63,7 +63,7 @@ const
     '<li>Take a <b>different one</b> for every site, so a leak on one opens no other.</li></ul>' +
     '<p>Passwords you copied or used stay in the list on this page, in case a sign-up went wrong.</p>',
     // htAudit
-    '<p>These passwords deserve a change, the most pressing first:</p>' + '<ul><li><b>Shared:</b> more than one site has the same one. A leak on one opens the others.</li>' +
+    '<p>These passwords should be changed, the most urgent first:</p>' + '<ul><li><b>Shared:</b> more than one site has the same one. A leak on one opens the others.</li>' +
     '<li><b>Weak:</b> a computer guesses it quickly.</li>' + '<li><b>Old:</b> unchanged for longer than the settings allow.</li></ul>' +
     '<p>The key at the end of a row opens the page where that password is changed. The check is done on this computer alone.</p>',
     // htSaveLogin
@@ -71,7 +71,7 @@ const
     '<li>For every further password box, and when the page comes back empty, Agneta offers the same password again.</li>' +
     '<li>Is the account made? <b>Save</b>.</li></ol>' +
     '<p>Not sure yet? <b>Not yet</b> keeps it here. Sign in with it once: Agneta offers the new login there too, and then you save it.</p>' +
-    '<p>Browsers do not tell a password typed by hand, so that one is typed here once more.</p>' +
+    '<p>Browsers do not reveal a password you type yourself, so type it here once more.</p>' +
     '<p><b>Not for this site</b> ends the questions for it. Settings, "Sites not asked about", takes that back.</p>');
 
 var

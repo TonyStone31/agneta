@@ -15,7 +15,7 @@ class Importer(private val activity: MainActivity, private val ask: (AlertDialog
     private fun box(title: String, text: String) = AlertDialog.Builder(activity).setTitle(title).setMessage(text)
     private fun say(text: String) = ask(box("Import from LastPass", text).setPositiveButton("OK", null))
 
-    fun begin() = ask(box("Import from LastPass", "First export your passwords in LastPass, best on its web site: there, under Advanced options, choose Export. " +
+    fun begin() = ask(box("Import from LastPass", "First export your passwords in LastPass, preferably on its web site: there, under Advanced options, choose Export. " +
         "It saves a CSV file with every password readable, not locked.\n\nChoose that file next. Once Agneta has checked it, delete the file.")
         .setPositiveButton("Choose the file...") { _, _ ->
             runCatching { activity.startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), CODE) }

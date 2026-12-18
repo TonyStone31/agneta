@@ -549,7 +549,7 @@ begin
   end
   else
   begin
-    Add(Earlier, 'Earlier values that are no passwords: %d.');
+    Add(Earlier, 'Earlier values that are not passwords: %d.');
     Add(ManyPasswords, 'Entries with more than ' + IntToStr(BitwardenPasswords) + ' earlier passwords: %d. The file has them all, but Bitwarden takes the newest ' +
       IntToStr(BitwardenPasswords) + '.');
     Add(LongNotes, 'Very long notes: %d. They are in the file, but Bitwarden may refuse it because of them.');

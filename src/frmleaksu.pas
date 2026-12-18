@@ -374,7 +374,7 @@ begin
   else if LastAnswer(FItems[FChosen]) = '' then
     S := S + ' was not looked up.'
   else if N = 0 then
-    S := S + ' is in no leak that is known to those who answered.'
+    S := S + ' is in no leak known to the services that answered.'
   else if N = 1 then
     S := S + ' is in <b><font color="#CC2A2A">1</font></b> known leak.'
   else

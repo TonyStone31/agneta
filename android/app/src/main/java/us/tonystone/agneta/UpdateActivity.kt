@@ -128,7 +128,7 @@ class UpdateActivity : Activity() {
         if (packageManager.canRequestPackageInstalls())
             screen.button("Update") { install() }
         else {
-            screen.text("Android wants to know once that Agneta may install it. Allow it on the next page, then come back.")
+            screen.text("Android asks once whether Agneta may install it. Allow it on the next page, then come back.")
             screen.button("Allow it") { startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))) }
         }
         screen.button("Not now") { finish() }
@@ -151,7 +151,7 @@ class UpdateActivity : Activity() {
                 Update.ask(this)
                 screen.text(
                     "This app never goes on the Internet. Your computer brings new versions: the next time it calls, it sends one if it has it, " +
-                        "and a message here says so. That is right away when Agneta is unlocked there and the computer is near, else within ten minutes."
+                        "and a message here says so. That is right away when Agneta is unlocked there and the computer is near, otherwise within ten minutes."
                 )
             }
             // a computer that has a newer one sends it within moments

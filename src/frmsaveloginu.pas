@@ -351,7 +351,7 @@ begin
   else if SignedIn then
     Ask('You signed in with it. Save it now?', True)
   else
-    Ask('Was the account made, and the mail confirmed if they asked for it?', True);
+    Ask('Was the account made, and the email confirmed if the site asked for it?', True);
 end;
 
 procedure TfrmSaveLogin.btnNotYetClick(Sender: TObject);
@@ -424,7 +424,7 @@ begin
   if FOnSave(FLogin, edtPassword.Text) then
     Hide
   else
-    lblState.Caption := 'It could not be saved. Look at the window of Agneta.';
+    lblState.Caption := 'It could not be saved. See the Agneta window.';
 end;
 
 procedure TfrmSaveLogin.btnHelpClick(Sender: TObject);

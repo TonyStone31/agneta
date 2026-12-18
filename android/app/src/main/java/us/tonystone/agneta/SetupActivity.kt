@@ -205,7 +205,7 @@ class SetupActivity : Activity() {
                 .setNeutralButton("Save a copy first") { _, _ -> copies.choosePlace() }
                 .setNegativeButton("Cancel", null))
         }
-        page.footnote("What $name sent is no copy of the vault on this phone, or its master password was changed there. Two vaults are not merged, so nothing was replaced.")
+        page.footnote("What $name sent is not a copy of the vault on this phone, or its master password was changed there. Two vaults are not merged, so nothing was replaced.")
     }
 
     private fun showVaultPart(page: SettingsPage) {
@@ -377,7 +377,7 @@ class SetupActivity : Activity() {
         screen.title("Waiting for the computer")
         screen.text("In Agneta on the computer choose Phone in the menu and click \"Connect a phone...\". On a new one, choose \"Copy my vault from my phone...\".")
         screen.button("Cancel") { showStart("") }
-        Talks.pairingDisturbed = { if (waiting) showStart("The connection broke off too often, so the pairing was stopped. Try again, better in another place.") }
+        Talks.pairingDisturbed = { if (waiting) showStart("The connection broke off too often, so the pairing was stopped. Try again, preferably somewhere else.") }
         Talks.pairingScreen = { pairing -> Steps(pairing) }
     }
 
