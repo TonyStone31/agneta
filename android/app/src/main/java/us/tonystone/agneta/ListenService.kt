@@ -286,6 +286,10 @@ class ListenService : Service() {
         Talks.main.postDelayed(limit, APP_SECONDS * 1000)
         try {
             delivery.answerApp(BuildConfig.VERSION_NAME)
+            if (BuildConfig.PLAY) {
+                delivery.refuse()
+                return
+            }
             val version = Update.keep(this, delivery.receive(null) ?: return)
             if (version == null) {
                 delivery.refuse()

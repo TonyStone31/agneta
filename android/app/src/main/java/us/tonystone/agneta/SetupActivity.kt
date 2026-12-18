@@ -178,7 +178,8 @@ class SetupActivity : Activity() {
         }
         if (computers.isNotEmpty()) page.footnote("When Agneta is locked on one of them, this phone opens it with your fingerprint or face. To only type on a computer, use \"Type on a computer as a keyboard...\" in the menu over your passwords.")
         page.section("App")
-        page.row("Check for updates", "Version ${BuildConfig.VERSION_NAME}. ${if (computers.isEmpty()) "The app never goes on the Internet." else "Asks your computer, as the phone never goes on the Internet."}", icon = R.drawable.ic_update) {
+        if (BuildConfig.PLAY) page.row("Version ${BuildConfig.VERSION_NAME}", "Google Play keeps it up to date. The app never goes on the Internet.", icon = R.drawable.ic_update)
+        else page.row("Check for updates", "Version ${BuildConfig.VERSION_NAME}. ${if (computers.isEmpty()) "The app never goes on the Internet." else "Asks your computer, as the phone never goes on the Internet."}", icon = R.drawable.ic_update) {
             startActivity(Intent(this, UpdateActivity::class.java))
         }
     }

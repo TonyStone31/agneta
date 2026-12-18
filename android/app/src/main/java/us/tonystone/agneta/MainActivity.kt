@@ -360,7 +360,7 @@ class MainActivity : OpenActivity() {
         }
         menu.add("Type on a computer as a keyboard...").setOnMenuItemClickListener { keyboard.addComputer(); true }
         menu.add("Put Agneta on a computer...").setOnMenuItemClickListener { askSystem(); true }
-        if (store.computers.isNotEmpty()) menu.add("Check for updates").setOnMenuItemClickListener {
+        if (!BuildConfig.PLAY && store.computers.isNotEmpty()) menu.add("Check for updates").setOnMenuItemClickListener {
             startActivity(Intent(this@MainActivity, UpdateActivity::class.java))
             true
         }

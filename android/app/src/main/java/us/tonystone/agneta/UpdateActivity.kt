@@ -24,7 +24,8 @@ object Update {
     fun version(context: Context): String? = version(context, file(context))
 
     private fun version(context: Context, file: File): String? {
-        if (!file.isFile) return null
+        // the copy from Google Play is updated by Play
+        if (BuildConfig.PLAY || !file.isFile) return null
         val packages = context.packageManager
         val own = packages.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
         val new = packages.getPackageArchiveInfo(file.path, PackageManager.GET_SIGNING_CERTIFICATES) ?: return null
@@ -53,7 +54,7 @@ object Update {
         Talks.tellAll("changed")
     }
 
-    fun isAsked(context: Context) = prefs(context).getBoolean("asked", false)
+    fun isAsked(context: Context) = !BuildConfig.PLAY && prefs(context).getBoolean("asked", false)
 
     fun told(context: Context, computer: String) = prefs(context).edit().putBoolean("asked", false).putString("toldName", computer)
         .putLong("toldAt", System.currentTimeMillis()).putString("toldVersion", BuildConfig.VERSION_NAME).apply()
