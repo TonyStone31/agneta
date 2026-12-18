@@ -8,13 +8,13 @@ unit WindowPlace;
 interface
 
 uses
-  Controls, Forms, XMLPropStorage;
+  Controls, Forms;
 
-// The size is kept at 96 PPI, so another scaling does not change it.
-procedure SaveSize(Form: TForm; Storage: TXMLPropStorage);
-// Call it before the LCL scales the form to the screen. Settings from before
-// that hold the size in pixels of the screen.
-procedure RestoreSize(Form: TForm; Storage: TXMLPropStorage);
+// The place and size of a window on this computer, in a file of its own. The
+// size is kept at 96 PPI, so another scaling does not change it.
+procedure SavePlace(Form: TForm; const FileName: string);
+// Call it before the LCL scales the form to the screen.
+procedure RestorePlace(Form: TForm; const FileName: string);
 // The whole window, title bar and the bar at the bottom included, goes on the
 // work area of its screen, smaller if it has to be.
 procedure FitOnScreen(Form: TForm; FirstStart: boolean);
@@ -25,41 +25,48 @@ procedure TrimEdits(Parent: TWinControl);
 implementation
 
 uses
-  Classes, Types, Math, StdCtrls, LCLType, LCLIntf;
+  Classes, SysUtils, IniFiles, Types, Math, StdCtrls, LCLType, LCLIntf;
 
-procedure SaveSize(Form: TForm; Storage: TXMLPropStorage);
+procedure SavePlace(Form: TForm; const FileName: string);
+var
+  F: TIniFile;
 begin
-  Storage.WriteInteger(Form.Name + '_Width96', Form.ScaleFormTo96(Form.Width));
-  Storage.WriteInteger(Form.Name + '_Height96', Form.ScaleFormTo96(Form.Height));
+  try
+    ForceDirectories(ExtractFilePath(FileName));
+    F := TIniFile.Create(FileName);
+    try
+      F.WriteInteger('Window', 'Left', Form.Left);
+      F.WriteInteger('Window', 'Top', Form.Top);
+      F.WriteInteger('Window', 'Width96', Form.ScaleFormTo96(Form.Width));
+      F.WriteInteger('Window', 'Height96', Form.ScaleFormTo96(Form.Height));
+      F.UpdateFile;
+    finally
+      F.Free;
+    end;
+  except
+    // a place not kept is no reason to stop
+  end;
 end;
 
-procedure RestoreSize(Form: TForm; Storage: TXMLPropStorage);
+procedure RestorePlace(Form: TForm; const FileName: string);
 var
-  W, H, ScreenPPI: integer;
+  F: TIniFile;
+  W, H: integer;
 begin
-  W := Storage.ReadInteger(Form.Name + '_Width96', 0);
-  H := Storage.ReadInteger(Form.Name + '_Height96', 0);
+  F := TIniFile.Create(FileName);
+  try
+    Form.Left := F.ReadInteger('Window', 'Left', Form.Left);
+    Form.Top := F.ReadInteger('Window', 'Top', Form.Top);
+    W := F.ReadInteger('Window', 'Width96', 0);
+    H := F.ReadInteger('Window', 'Height96', 0);
+  finally
+    F.Free;
+  end;
   if (W > 0) and (H > 0) then
   begin
     Form.Width := Form.Scale96ToForm(W);
     Form.Height := Form.Scale96ToForm(H);
-    Exit;
   end;
-  W := Storage.ReadInteger(Form.Name + '_Width', 0);
-  H := Storage.ReadInteger(Form.Name + '_Height', 0);
-  if (W <= 0) or (H <= 0) then
-    Exit;
-  // the scaling the LCL gives the form after this, as in TCustomForm.AfterConstruction
-  ScreenPPI := Form.PixelsPerInch;
-  if Application.Scaled and Form.Scaled then
-    if Form.Monitor <> nil then
-      ScreenPPI := Form.Monitor.PixelsPerInch
-    else
-      ScreenPPI := Screen.PixelsPerInch;
-  if ScreenPPI <= 0 then
-    ScreenPPI := Form.PixelsPerInch;
-  Form.Width := MulDiv(W, Form.PixelsPerInch, ScreenPPI);
-  Form.Height := MulDiv(H, Form.PixelsPerInch, ScreenPPI);
 end;
 
 procedure FitOnScreen(Form: TForm; FirstStart: boolean);

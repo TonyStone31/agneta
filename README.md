@@ -17,7 +17,7 @@ Keep a copy of important passwords elsewhere too.
 - **Vault**: logins and notes with folder, favorite, notes, attachments and
   one-time codes (TOTP), payment cards with their security code, and people
   with name, address, phone and email. Each entry keeps its earlier values, and a deleted
-  one lies in the trash for 30 days, to be restored or removed for good.
+  one stays in the trash for 30 days, to be restored or removed for good.
   Agneta locks when the screen locks, the
   computer sleeps or another user takes over (Linux), and after a time you
   set; that time is off at first. It takes a copied password off the
@@ -49,9 +49,9 @@ Keep a copy of important passwords elsewhere too.
   icon, over https, and it is shown in the list on computer and phone. No icon
   service is asked, as that would learn which sites you use. Sites in your own
   network are left out.
-- **Known leaks**: click an e-mail address to see which leaks it turned up in.
+- **Known leaks**: click an email address to see which leaks it turned up in.
   The free services XposedOrNot and LeakCheck are asked; the first gets the
-  address, the second the first 24 characters of its SHA-256. Nothing is asked without a click,
+  address, the second the first 24 characters of its SHA-256. Nothing is looked up without a click,
   and the answers are kept in the vault.
   haveibeenpwned.com opens in the browser, as its own lookup costs money.
 - **Unlocking with the phone** (Linux and Windows, Android 12 or later): the app in
@@ -115,7 +115,7 @@ Keep a copy of important passwords elsewhere too.
   opens the random key behind both. A wrong password or a changed file is refused. A new
   master password makes a new key and shuts the phone out. A forgotten
   master password cannot be recovered, unless you made recovery words. Phone and computer pair with P-256 and
-  ML-KEM-1024 together, which a quantum computer does not open later either.
+  ML-KEM-1024 together, so a quantum computer cannot open a recording later either.
 - **Recovery words**: off until you turn them on in Settings. Agneta shows 24
   words once, as Bitcoin wallets do, and you write them on paper; three of
   them are asked back before they count. They open the vault when the master
@@ -126,7 +126,7 @@ Keep a copy of important passwords elsewhere too.
   paper may have been seen. A new master password takes the words away.
 - **Saving**: the new file is written beside the old one, read back, and only
   then takes its place. The last 10 versions and one for each of the last 30
-  days are in `vaultbackups`. A backup opens with the master password it was
+  days are in `vault/vaultbackups`. A backup opens with the master password it was
   saved with, or with the phone that was set up then. A file that a sync or
   another copy of Agneta changed meanwhile is not replaced without asking. A vault from an earlier Agneta is converted on the first
   unlock, and the old file is kept there too.
@@ -137,10 +137,20 @@ Keep a copy of important passwords elsewhere too.
 - **Log**: a click on that line, or Log in the menu, shows what Agneta did:
   unlocking, wrong passwords, which entries a save changed, calls to the
   phone, exports. It names entries and never their values, keeps the last
-  1000 lines and is encrypted too, in `vault.log` beside the vault.
+  1000 lines and is encrypted too, in `vault/vault.log`.
 - **In the tray**: only one Agneta runs; starting it again brings up the
-  one there is. Closing the window leaves it in the tray, and it can start
-  with the desktop. Settings also makes it the program for vault files.
+  one there is. Closing the window leaves it in the tray, and a double click
+  on the icon opens it again. It can start with the desktop. Settings also
+  makes it the program for vault files.
+- **On a USB stick**: the programs for Linux, Windows and macOS can sit
+  together on one stick and share its vault, so the stick works on any of
+  them. Each computer keeps its own place for the window. Pulled out while
+  Agneta runs, the stick takes nothing along that was open: Agneta clears the
+  clipboard and ends. On Linux and macOS it can start when the stick goes in
+  (Settings); Windows has no such start for a program on a stick.
+- **Memory**: memory that Agneta gives back is wiped first. Other programs of
+  the same user cannot read its memory, and it leaves no crash dump. On Linux
+  it stays out of swap when the system allows that much memory to be held.
 - **Logins by themselves**: when a login box gets the focus, Agneta puts a
   frame around it and a panel with the logins for it beside it. A click types the login in, on a
   web page the user name and the password, whichever box you were in. The
@@ -164,10 +174,10 @@ Keep a copy of important passwords elsewhere too.
   From Android 16 QPR2 on it can look: it types nothing over an unencrypted
   connection and warns each time about a weak one.
 - **Locks when the phone goes away** (Linux and Windows, an option in Settings): while the
-  vault is open Agneta keeps a quiet line to the phone. When the phone stays out
+  vault is open Agneta keeps a connection to the phone. When the phone stays out
   of reach for half a minute, the vault locks, however it was unlocked. It goes
-  faster when the phone feels that somebody walks with it and its signal fades;
-  Windows keeps the signal to itself, so there the line has to break first.
+  faster when the phone notices it is being carried and its signal fades;
+  Windows does not report the signal strength, so there the connection has to break first.
   Bluetooth reaches through walls, so this does not replace the screen lock. A
   change on the phone also comes over at once this way.
 - **One-time codes**: the six digits many sites ask for after the password, as
@@ -235,7 +245,7 @@ it to a new computer:
 
 On Linux and Windows the phone can also hand it over by Bluetooth: **Copy my vault
 from my phone...** on the same first screen. A file from the computer's
-own `vaultbackups` folder works the same way. Attachments live beside the vault
+own `vault/vaultbackups` folder works the same way. Attachments live beside the vault
 on the computer and are not on the phone, so only a backup of that folder
 brings them back.
 
@@ -337,10 +347,17 @@ in a separate configuration). The program is `bin/agneta` then.
 | `bin` | the built program, with the phone app beside it |
 | `dist` | packages made by `./release.sh` |
 
-The vault (`vault.agneta`), its attachments (`vaultattachments`), the
-backups (`vaultbackups`) and the settings (`sessprops.xml`) are written
-beside the executable. Attachments are encrypted files of their own: copy
-the folder along with the vault.
+Agneta keeps its files in folders beside the executable:
+
+| Folder | What is in it |
+|---|---|
+| `vault` | the vault (`vault.agneta`), its log, `phone.key`, the attachments (`vaultattachments`) and the backups (`vaultbackups`) |
+| `settings` | the settings, the same on every computer |
+| `computers` | one small file for each computer, with the place of the window there |
+| `logs` | the diagnostic log, which holds no passwords, names or sites |
+
+Attachments are encrypted files of their own: copy the whole folder along
+with the vault.
 
 Linux (GTK3) is where it is used every day; Windows and macOS builds come
 from the same sources (`lazbuild --os=win64 --cpu=x86_64 agneta.lpi` here,
@@ -381,6 +398,9 @@ Android. The automated checks run on all three desktops too. ✓ works,
 | Locks when the phone walks away | ✓ | | ✗ |
 | The phone types into it as a keyboard | ✓ | ✓ | |
 | Updates itself | ✓ | ✓ | ✓ |
+| Runs from a USB stick | ✓ | ✓ | |
+| Starts when the stick goes in | ✓ | ✗ | |
+| Pulling the stick out ends it | ✓ | | |
 
 The browsers, with logins offered, filled, saved and one-time codes:
 

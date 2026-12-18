@@ -38,7 +38,7 @@ function PhoneAppFile: string;
 implementation
 
 uses
-  LCLType;
+  LCLType, ProgramHome;
 
   {$R *.lfm}
 
@@ -54,7 +54,8 @@ var
   Inside: TResourceStream;
   Beside: TBytesStream;
 begin
-  Result := ExtractFilePath(ParamStr(0)) + 'agneta.apk';
+  // beside the program, on the stick when it runs from one
+  Result := ExtractFilePath(ProgramFile) + 'agneta.apk';
   if Unpacked or (FindResource(HINSTANCE, 'PHONE_APP', RT_RCDATA) = 0) then
     Exit;
   Inside := TResourceStream.Create(HINSTANCE, 'PHONE_APP', RT_RCDATA);

@@ -9,14 +9,16 @@ object frmMain: TfrmMain
   Constraints.MaxWidth = 640
   Constraints.MinHeight = 520
   Constraints.MinWidth = 340
+  AllowDropFiles = True
   KeyPreview = True
   Position = poScreenCenter
-  SessionProperties = 'chkKeepInTray.Checked;chkAutoPopup.Checked;chkLockWithDesktop.Checked;chkLockWithPhone.Checked;chkIcons.Checked;chkPlainPages.Checked;chkUpdates.Checked;Left;Top;chkPWGlowerCase.Checked;chkPWGnumbers.Checked;chkPWGreUseChars.Checked;chkPWGsymbols.Checked;chkPWGupperCase.Checked;chkPWGExcludeSimilar.Checked;edtSpecialChars.Text;hkNewPassword.HotKey;hkTypePassword.HotKey;hkFindLogin.HotKey;hkTypeNew.HotKey;seChars.Value;seLockAfter.Value;seClipSeconds.Value;seMaxAge.Value;PhoneUnlocks;PhoneSyncs;LastSync;PhoneApp'
+  SessionProperties = 'chkKeepInTray.Checked;chkAutoPopup.Checked;chkLockWithDesktop.Checked;chkLockWithPhone.Checked;chkIcons.Checked;chkPlainPages.Checked;chkUpdates.Checked;chkPWGlowerCase.Checked;chkPWGnumbers.Checked;chkPWGreUseChars.Checked;chkPWGsymbols.Checked;chkPWGupperCase.Checked;chkPWGExcludeSimilar.Checked;edtSpecialChars.Text;hkNewPassword.HotKey;hkTypePassword.HotKey;hkFindLogin.HotKey;hkTypeNew.HotKey;seChars.Value;seLockAfter.Value;seClipSeconds.Value;seMaxAge.Value;PhoneUnlocks;PhoneSyncs;LastSync;PhoneApp'
   ShowHint = True
   OnCloseQuery = FormCloseQuery
   OnDeactivate = FormDeactivate
   OnCreate = FormCreate
   OnDestroy = FormDestroy
+  OnDropFiles = FormDropFiles
   OnKeyDown = FormKeyDown
   LCLVersion = '4.99.0.0'
   Visible = True
@@ -943,7 +945,7 @@ object frmMain: TfrmMain
               Width = 44
               Align = alRight
               Flat = True
-              Hint = 'Attach a file'
+              Hint = 'Attach a file. Files can also be dropped on the entry.'
               Images = imlIcons
               ImageIndex = 7
               OnClick = btnFileAddClick
@@ -2526,7 +2528,7 @@ object frmMain: TfrmMain
   object TrayIcon1: TTrayIcon
     PopUpMenu = mnuTray
     Hint = 'Agneta'
-    OnClick = mnuTrayOpenClick
+    OnDblClick = mnuTrayOpenClick
     Left = 260
     Top = 560
   end

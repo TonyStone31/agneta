@@ -286,6 +286,10 @@ type
     procedure FormDeactivate(Sender: TObject);
     procedure XMLPropStorageRestoreProperties(Sender: TObject);
     procedure XMLPropStorageSaveProperties(Sender: TObject);
+    procedure HomeWatchTimer(Sender: TObject);
+    procedure TellAboutMounting;
+    // A second copy of Agneta, which only hands over and ends.
+    function Bystander: boolean;
     procedure btnBackClick(Sender: TObject);
     procedure btnBackupsClick(Sender: TObject);
     procedure btnExportClick(Sender: TObject);
@@ -377,6 +381,7 @@ type
     procedure GridMouseWheel(Sender: TObject; Shift: TShiftState; WheelDelta: integer; MousePos: TPoint; var Handled: boolean);
     procedure GridMouseMove(Sender: TObject; Shift: TShiftState; X, Y: integer);
     procedure GridMouseUp(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: integer);
+    procedure FormDropFiles(Sender: TObject; const FileNames: array of string);
     procedure OneCopyParameters(Sender: TObject; Parameters: TStrings; const WorkingDirectory: utf8string; Initial: boolean);
     procedure btnBrowsersClick(Sender: TObject);
     procedure btnQuietSitesClick(Sender: TObject);
@@ -432,6 +437,8 @@ type
     FBar: TInfoBar;
     FEye: TFileEye;
     FDataDir: string;
+    FVaultTaken: boolean;      // another Agneta has this vault open: this one only ends
+    FHomeWatch: TTimer;        // looks every half second whether the stick is still in
     FVaultFile: string;
     FPlace: TRect;           // of the window while it is in the tray
     FQuitting: boolean;
@@ -462,6 +469,8 @@ type
     FFilledUser, FFilledPassword: string;   // and the boxes that were filled
     FQuietSites: TStringList;   // where the list was closed by the user, until the next start
     FDialogs: integer;       // system dialogs open now; the LCL does not count them
+    FDropped: string;        // the first file of a drop that was dealt with, and when
+    FDroppedAt: QWord;
     FLockDue: boolean;       // lock as soon as the open dialog is gone
     FDesktop: TObject;         // tells when nobody sits here anymore
     FSending: TSendJob;
@@ -521,6 +530,10 @@ type
     function AskNewMaster(out APassword: string): boolean;
     procedure AfterUnlock;
     function DialogOpen: boolean;
+    procedure AttachFiles(const Names: array of string);
+    procedure TakeDrops(Page: TWinControl);
+    procedure BoxDropFiles(Sender: TObject; AFiles: TStrings; X, Y: integer);
+    procedure BoxDropText(Sender: TObject; const AText: string; X, Y: integer);
     function PickFile(Dialog: TOpenDialog): boolean;
     function Ask(const ATitle, AText: string; Kind: TMsgDlgType; Buttons: array of const): TModalResult;
     procedure LockSoon;
@@ -682,7 +695,7 @@ uses
   frmphoneu, frmphoneappu, ApkVersion, BlueLink, SessionWatch, DateUtils, CoreProcs, LastPassImport, LastPassNotes, VaultExport, frmexportu,
   frmaboutu, frmautoinputu, frmnewmasterpasswordu, frmpasswordinputu, frmquestionu, frmRecoveryWordsU, RecoveryWords,
   sitematch, DiagLog, frmleaksu, ApplePages, ListStyle, StrengthBar, LeakLookup, BrowserPopup, codescan, hourglass, frmhelpu, browsersetup,
-  autostart, LazFileUtils, LazUTF8, WindowPlace, LoginChoice, NewCodes{$IFDEF LCLCOCOA}, CocoaConfig{$ENDIF};
+  autostart, LazFileUtils, LazUTF8, WindowPlace, ProgramHome, LoginChoice, NewCodes{$IFDEF LCLCOCOA}, CocoaConfig{$ENDIF};
 
   {$R *.lfm}
 
@@ -725,10 +738,11 @@ var
   Kind: TEntryKind;
 begin
   // The vault and the settings travel with the program, not with the
-  // directory it was started from.
-  FDataDir := DataFolderOf(Application.ExeName);
+  // directory it was started from: in folders beside it.
+  FDataDir := VaultFolder;
+  HoustonProgramFile := ProgramFile;
   // a second copy only hands over its command line and ends
-  if OneCopy.Role = firSecondary then
+  if Bystander then
   begin
     XMLPropStorage.Active := False;
     Visible := False;
@@ -737,15 +751,32 @@ begin
   if FindCmdLineSwitch('tray', ['-'], True) or (ParamStr(1) = TrayOption) then
     Visible := False;
   FVaultFile := FDataDir + 'vault.agneta';
-  DiagStart(FDataDir + 'diagnostic.log');
+  ForceDirectories(FDataDir);
+  // two copies of Agneta on one vault would each save over the other
+  if not HoldVaultFolder then
+  begin
+    // the other one is in the tray; a question here would let its timers run
+    // on a window that was never set up
+    FVaultTaken := True;
+    XMLPropStorage.Active := False;
+    Visible := False;
+    Application.ShowMainForm := False;
+    Application.Terminate;
+    Exit;
+  end;
+  ForceDirectories(ExtractFilePath(LogFile));
+  ForceDirectories(ExtractFilePath(SettingsFile));
+  DiagStart(LogFile);
   Diag('Started.');
   LoadWhatsNew;
-  // the name it had before vaults got an extension of their own
-  if FileExists(FDataDir + 'secureuserdata') and not FileExists(FVaultFile) then
-    RenameFile(FDataDir + 'secureuserdata', FVaultFile);
-  if not FileExists(FVaultFile) and FileExists(FDataDir + 'secureuserdata') then
-    FVaultFile := FDataDir + 'secureuserdata';
-  XMLPropStorage.FileName := FDataDir + 'sessprops.xml';
+  XMLPropStorage.FileName := SettingsFile;
+  // pulling the stick out ends Agneta
+  if RunsFromStick then
+  begin
+    FHomeWatch := TTimer.Create(Self);
+    FHomeWatch.Interval := 500;
+    FHomeWatch.OnTimer := @HomeWatchTimer;
+  end;
   {$IFDEF LCLCOCOA}
   MakeAppMenu;
   {$ENDIF}
@@ -831,12 +862,15 @@ begin
   btnBrowsers.Visible := False;
   {$ENDIF}
   chkLockWithPhone.Visible := PhoneCanConnect;
+  {$IFDEF LINUX}
+  TakeDrops(pgEntry);
+  {$ENDIF}
   ShowLock;
 end;
 
 procedure TfrmMain.FormDestroy(Sender: TObject);
 begin
-  if OneCopy.Role = firSecondary then
+  if Bystander then
     Exit;
   Application.RemoveOnUserInputHandler(@UserActive);
   Application.RemoveAsyncCalls(Self);
@@ -872,26 +906,41 @@ begin
   FLog.Free;
 end;
 
+// The window has a place of its own on each computer.
 procedure TfrmMain.XMLPropStorageSaveProperties(Sender: TObject);
 begin
-  SaveSize(Self, XMLPropStorage);
+  SavePlace(Self, ComputerFile);
 end;
 
 // The LCL scales the form to the screen only here, after it was first shown.
 procedure TfrmMain.AfterConstruction;
 begin
   inherited AfterConstruction;
-  FitOnScreen(Self, not FileExists(XMLPropStorage.FileName));
+  FitOnScreen(Self, not FileExists(ComputerFile));
+end;
+
+// The stick with the vault was pulled out. Nothing can be saved there now,
+// so the clipboard is cleared and Agneta ends at once.
+procedure TfrmMain.HomeWatchTimer(Sender: TObject);
+begin
+  if not HomeGone then
+    Exit;
+  FHomeWatch.Enabled := False;
+  try
+    ClearCopied;
+  except
+  end;
+  EndAtOnce;
 end;
 
 procedure TfrmMain.XMLPropStorageRestoreProperties(Sender: TObject);
 begin
-  if XMLPropStorage.Active and FileExists(XMLPropStorage.FileName) then
+  if XMLPropStorage.Active and FileExists(ComputerFile) then
   begin
     Position := poDesigned;
-    RestoreSize(Self, XMLPropStorage);
+    RestorePlace(Self, ComputerFile);
   end;
-  if OneCopy.Role = firSecondary then
+  if Bystander then
     Exit;
   FHotkeysReady := True;
   chkUpdatesChange(nil);
@@ -966,7 +1015,7 @@ end;
 
 procedure TfrmMain.FormCloseQuery(Sender: TObject; var CanClose: boolean);
 begin
-  if OneCopy.Role = firSecondary then
+  if Bystander then
     Exit;
   if not FLocked and not LeaveEntry then
     CanClose := False
@@ -1057,7 +1106,7 @@ begin
   ShowStatus;
 end;
 
-// The left part of the status bar: the phone, with a dot for how it is.
+// The left part of the status bar: the phone, with a color for how it is.
 procedure TfrmMain.PhoneStatus(out Dot: TColor; out Words: string);
 var
   Phone: TPhone;
@@ -1112,7 +1161,8 @@ var
   OnPhone: string;
 begin
   PhoneStatus(Dot, OnPhone);
-  FStatus.Update(Dot, OnPhone, StatusText);
+  FStatus.Update(Dot, ((FNear <> nil) and FNear.Held) or ((FSending <> nil) and FSending.Connected) or ((FAppJob <> nil) and FAppJob.Connected),
+    OnPhone, StatusText);
 end;
 
 procedure TfrmMain.mnuTrayOpenClick(Sender: TObject);
@@ -1704,12 +1754,15 @@ begin
   end;
   if FPhoneSyncs and (FSending = nil) and FNear.PhoneChanged then
     SendSoon(0);
-  if not (FNear.Step in [psDone, psFailed]) then
-    Exit;
-  Reason := FNear.Reason;
-  FNear.Drop;
-  FNear := nil;
-  FNearAt := GetTickCount64 + 60000;
+  Reason := FNear.Leaving;
+  if FNear.Step in [psDone, psFailed] then
+  begin
+    if FNear.Reason <> '' then
+      Reason := FNear.Reason;
+    FNear.Drop;
+    FNear := nil;
+    FNearAt := GetTickCount64 + 60000;
+  end;
   if not chkLockWithPhone.Checked or (Reason = '') or FLocked then
     Exit;
   WriteLog('Locking: ' + Reason + '.');
@@ -4360,6 +4413,7 @@ begin
   lstFiles.Clear;
   for I := 0 to High(FEntry.Attachments) do
     lstFiles.Items.Add(Format('%s  (%.0n KB)', [FEntry.Attachments[I].Name, FEntry.Attachments[I].Size / 1024]));
+  lblFiles.Caption := BoolToStr(lstFiles.Count > 0, 'Attachments', 'Attachments: drop files here');
   lstFiles.Visible := lstFiles.Count > 0;
   btnFileSave.Visible := lstFiles.Count > 0;
   btnFileRemove.Visible := lstFiles.Count > 0;
@@ -4372,17 +4426,18 @@ begin
     pnlFiles.Height := pnlFilesTop.Height;
 end;
 
-procedure TfrmMain.btnFileAddClick(Sender: TObject);
+procedure TfrmMain.AttachFiles(const Names: array of string);
 var
   Source: string;
+  Added: integer;
 begin
-  if not PickFile(dlgAttach) then
-    Exit;
+  Added := 0;
   Screen.Cursor := crHourGlass;
   try
-    for Source in dlgAttach.Files do
+    for Source in Names do
     try
       FVault.Attach(FEntry, Source);
+      Inc(Added);
     except
       on E: Exception do
         FBar.Show(E.Message, mtError, [], 'attach');
@@ -4390,10 +4445,82 @@ begin
   finally
     Screen.Cursor := crDefault;
   end;
+  if Added = 0 then
+    Exit;
   FEdited := True;
   if StoreEntry then
-    FToast.Show('Attached. The file it came from is still where it was.');
+    if Added = 1 then
+      FToast.Show('Attached. The file it came from is still where it was.')
+    else
+      FToast.Show(Format('%d files attached. They are still where they were, too.', [Added]));
   ShowFiles;
+end;
+
+procedure TfrmMain.btnFileAddClick(Sender: TObject);
+begin
+  if PickFile(dlgAttach) then
+    AttachFiles(dlgAttach.Files.ToStringArray);
+end;
+
+// Files dropped anywhere on an open entry are attached to it. A vault still
+// means to open that one, and text that came as a name is left alone.
+procedure TfrmMain.FormDropFiles(Sender: TObject; const FileNames: array of string);
+var
+  Files: TStringArray;
+  Path, Kind: string;
+begin
+  if FLocked or FLockDue or DialogOpen then
+    Exit;
+  Files := nil;
+  for Path in FileNames do
+  begin
+    Kind := LowerCase(ExtractFileExt(Path));
+    if FileExists(Path) and (Kind <> '.agneta') and ((Kind <> '.csv') or (Screens.PageIndex = pgEntry.PageIndex)) then
+      Insert(Path, Files, Length(Files));
+  end;
+  if Files = nil then
+    Exit;
+  if (Screens.PageIndex = pgEntry.PageIndex) and (FEntry <> nil) then
+    AttachFiles(Files)
+  else
+    FToast.Show('To attach a file, open an entry first and drop it there.');
+  // the same drop arrives once more in OneCopyParameters
+  FDropped := FileNames[0];
+  FDroppedAt := GetTickCount64;
+end;
+
+// On Linux a box to type in takes drops itself, and would write the names of
+// the files. So each one on the page hands files on and keeps text. A drop-down
+// list is out of reach.
+procedure TfrmMain.TakeDrops(Page: TWinControl);
+var
+  I: integer;
+  Box: TControl;
+  Target: TCrossDragDropTarget;
+begin
+  for I := 0 to Page.ControlCount - 1 do
+  begin
+    Box := Page.Controls[I];
+    if Box is TCustomEdit then
+    begin
+      Target := TCrossDragDropTarget.Create(Self);
+      Target.OnDropFiles := @BoxDropFiles;
+      Target.OnDropText := @BoxDropText;
+      Target.Control := Box;
+    end
+    else if Box is TWinControl then
+      TakeDrops(TWinControl(Box));
+  end;
+end;
+
+procedure TfrmMain.BoxDropFiles(Sender: TObject; AFiles: TStrings; X, Y: integer);
+begin
+  FormDropFiles(Sender, AFiles.ToStringArray);
+end;
+
+procedure TfrmMain.BoxDropText(Sender: TObject; const AText: string; X, Y: integer);
+begin
+  (TCrossDragDropTarget(Sender).Control as TCustomEdit).SelText := AText;
 end;
 
 procedure TfrmMain.btnFileSaveClick(Sender: TObject);
@@ -4987,6 +5114,12 @@ begin
   try
     chkAutostart.Checked := StartsWithDesktop;
     chkAssociate.Checked := FileAss.GetRegistrationStatus = fasFullyRegistered;
+    // from a stick: start when it goes in; files cannot open with a program
+    // that is gone when the stick is
+    if RunsFromStick then
+      chkAutostart.Caption := 'Start when this USB stick goes in, in the tray';
+    chkAssociate.Visible := not RunsFromStick;
+    chkAutostart.Visible := CanStartWithDesktop;
   finally
     FFilling := False;
   end;
@@ -5001,8 +5134,36 @@ begin
     SetStartsWithDesktop(chkAutostart.Checked);
   except
     on E: Exception do
+    begin
       FBar.Show(E.Message, mtError, [], 'autostart');
+      Exit;
+    end;
   end;
+  if chkAutostart.Checked and RunsFromStick then
+    TellAboutMounting;
+end;
+
+function TfrmMain.Bystander: boolean;
+begin
+  Result := (OneCopy.Role = firSecondary) or FVaultTaken;
+end;
+
+// Agneta can start from the stick only once the desktop has opened it.
+procedure TfrmMain.TellAboutMounting;
+var
+  Settings: string;
+begin
+  if SticksMount(Settings) then
+  begin
+    if Settings <> '' then
+      FBar.Show(Settings, mtInformation, [], 'autostart');
+    Exit;
+  end;
+  if Ask('Start from the stick', 'This desktop does not open USB sticks by itself, so Agneta cannot start when this one goes in. ' +
+    'Let the desktop open sticks when they go in?', mtConfirmation, [mrYes, 'Open sticks', mrCancel]) <> mrYes then
+    Exit;
+  if not LetSticksMount then
+    FBar.Show('The desktop did not take the change. Look in its settings for removable drives, "mount automatically".', mtWarning, [], 'autostart');
 end;
 
 procedure TfrmMain.chkAssociateClick(Sender: TObject);
@@ -5030,7 +5191,8 @@ begin
   for I := 0 to Parameters.Count - 1 do
     if (Path = '') and (Copy(Parameters[I], 1, 1) <> '-') then
       Path := Parameters[I];
-  if not Initial then
+  // started again in the tray, as by the stick or the login, it stays there
+  if not Initial and (Parameters.IndexOf(TrayOption) < 0) then
     mnuTrayOpenClick(nil);
   if Path = '' then
     Exit;
@@ -5039,6 +5201,11 @@ begin
     Exit;
   if not FilenameIsAbsolute(Path) then
     Path := ExpandFileName(AppendPathDelim(WorkingDirectory) + Path);
+  if (FDropped <> '') and (Path = FDropped) and (GetTickCount64 - FDroppedAt < 2000) then
+  begin
+    FDropped := '';
+    Exit;
+  end;
   // Text dropped on the window comes in here as well. It may be a password,
   // so it is never shown.
   if not FileExists(Path) then
