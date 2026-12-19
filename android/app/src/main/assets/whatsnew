@@ -1,3 +1,7 @@
+0.7.24
+A security key such as a YubiKey can open the vault: Settings, Security keys. Add a second key as a spare. On Linux for now.
+The PIN of the security key can be changed there too; the vault opens with the new PIN as before.
+The phone app can keep the passkeys of sites (Android 14 and later), off until it is turned on in its settings. They sync to the computer with the rest.
 0.7.23
 On Windows, copying the vault from the phone works again; the memory guard from 0.7.22 had shut out the Bluetooth library.
 The first screen, before there is a vault, can look for a newer Agneta, and its status bar shows the version.
