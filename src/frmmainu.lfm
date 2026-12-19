@@ -110,6 +110,20 @@ object frmMain: TfrmMain
         TabOrder = 5
         Visible = False
       end
+      object btnKeyUnlock: TButton
+        Left = 48
+        Height = 42
+        Top = 447
+        Width = 324
+        Align = alTop
+        BorderSpacing.Left = 48
+        BorderSpacing.Right = 48
+        BorderSpacing.Top = 10
+        Caption = 'Unlock with the security key...'
+        OnClick = btnKeyUnlockClick
+        TabOrder = 6
+        Visible = False
+      end
       object btnRecoveryUnlock: TButton
         Left = 48
         Height = 42
@@ -1790,6 +1804,19 @@ object frmMain: TfrmMain
           Caption = 'Recovery words...'
           OnClick = btnRecoveryWordsClick
           TabOrder = 4
+        end
+        object btnSecurityKeys: TButton
+          Left = 12
+          Height = 40
+          Top = 242
+          Width = 396
+          Align = alTop
+          BorderSpacing.Left = 12
+          BorderSpacing.Right = 12
+          BorderSpacing.Top = 8
+          Caption = 'Security keys...'
+          OnClick = btnSecurityKeysClick
+          TabOrder = 5
         end
         object lblGroupPasswords: TLabel
           Left = 12

@@ -12,7 +12,7 @@ uses
   Buttons, StdCtrls, Spin, Grids, LCLType, LCLIntf, LCLProc, LMessages, Clipbrd, XMLPropStorage,
   InkEdit, Math, UnlockShow, StatusLine, LoginTyper, HotKeyBox, HIDHotkey, HIDMouseAndKeyInput, WindowManager,
   WindowManagerIntf, Toast, InfoBar, FileEye, VaultStore, VaultCrypt, VaultOpener, VaultLog, frmlogu, PasswordAudit,
-  OneTimeCode, KindFields, KindTexts, loginwatch, SeenLogins, PhoneLink, PhoneJob, frmloginpopupu, frmsaveloginu, frmphonewinu, FileAssMan,
+  OneTimeCode, KindFields, KindTexts, FidoKeys, loginwatch, SeenLogins, PhoneLink, PhoneJob, frmloginpopupu, frmsaveloginu, frmphonewinu, FileAssMan,
   FileAssInstance, FATypes, FAInstanceCore,
   CrossDragDropHelpers, ChangePage, SitePictures, ScrollPlace, HoustonComponents;
 
@@ -207,6 +207,8 @@ type
     btnChangeMaster: TButton;
     btnRecoveryWords: TButton;
     btnRecoveryUnlock: TButton;
+    btnKeyUnlock: TButton;
+    btnSecurityKeys: TButton;
     btnPhone: TButton;
     btnImport: TButton;
     btnExport: TButton;
@@ -300,6 +302,8 @@ type
     procedure btnChangeMasterClick(Sender: TObject);
     procedure btnRecoveryWordsClick(Sender: TObject);
     procedure btnRecoveryUnlockClick(Sender: TObject);
+    procedure btnKeyUnlockClick(Sender: TObject);
+    procedure btnSecurityKeysClick(Sender: TObject);
     procedure btnPhoneClick(Sender: TObject);
     procedure btnCopyCodeClick(Sender: TObject);
     procedure btnCopyGenClick(Sender: TObject);
@@ -437,6 +441,11 @@ type
     FToast: TToast;
     // opened with the recovery words, waiting for a new master password
     FRecovered: TVault;
+    // what the thread of a security key works on
+    FKeyLock: TVaultLock;
+    FKeyPin: string;
+    FKeyIndex: integer;
+    FKeySecret: TBytes;
     FBar: TInfoBar;
     FEye: TFileEye;
     FDataDir: string;
@@ -543,6 +552,11 @@ type
     function UnlockNear(const ARect: TRect): boolean;
     function PhoneReady(out Phone: TPhone; out Index: integer): boolean; overload;
     function PhoneReady: boolean; overload;
+    procedure KeyWorkAdd(Line: TFidoLine);
+    procedure KeyWorkFind(Line: TFidoLine);
+    function OpenOneKey(out Line: TFidoLine; out Info: TFidoKeyInfo): boolean;
+    function AskKeyPin(Line: TFidoLine; out Pin: string): boolean;
+    procedure KeyTrouble(const ATitle, AError: string; AStatus: byte);
     procedure LoadWhatsNew;
     procedure StackLock;
     function TrySecret(const Secret: TBytes; out AMessage: string): boolean;
@@ -696,7 +710,7 @@ implementation
 
 uses
   frmphoneu, frmphoneappu, ApkVersion, BlueLink, SessionWatch, DateUtils, CoreProcs, LastPassImport, LastPassNotes, VaultExport, frmexportu,
-  frmaboutu, frmautoinputu, frmnewmasterpasswordu, frmpasswordinputu, frmquestionu, frmRecoveryWordsU, RecoveryWords,
+  frmaboutu, frmautoinputu, frmnewmasterpasswordu, frmpasswordinputu, frmquestionu, frmRecoveryWordsU, RecoveryWords, KeyVault, frmtouchkeyu,
   sitematch, DiagLog, frmleaksu, ApplePages, ListStyle, StrengthBar, LeakLookup, BrowserPopup, codescan, hourglass, frmhelpu, browsersetup,
   autostart, LazFileUtils, LazUTF8, WindowPlace, ProgramHome, LoginChoice, NewCodes{$IFDEF LCLCOCOA}, CocoaConfig{$ENDIF};
 
@@ -1327,8 +1341,8 @@ var
   Order: array of TControl;
   I: integer;
 begin
-  Order := [imgLock, lblLockTitle, lblLockInfo, edtMaster, btnUnlock, btnPhone, btnRecoveryUnlock, btnFirstNew, btnFirstPhone, btnFirstCopy,
-    lblFirstNote, btnFirstUpdate, btnFirstQuit];
+  Order := [imgLock, lblLockTitle, lblLockInfo, edtMaster, btnUnlock, btnPhone, btnKeyUnlock, btnRecoveryUnlock, btnFirstNew, btnFirstPhone,
+    btnFirstCopy, lblFirstNote, btnFirstUpdate, btnFirstQuit];
   pgLock.DisableAlign;
   try
     for I := 0 to High(Order) do
@@ -1351,6 +1365,15 @@ var
     end;
   end;
 
+  function HasKeysInFile: boolean;
+  begin
+    try
+      Result := SecurityKeyCount(FVault.LockInFile) > 0;
+    except
+      on Exception do Result := False;
+    end;
+  end;
+
 begin
   HasVault := FileExists(FVault.FileName);
   // GTK 3 goes on showing a button that is hidden before the window is up, so
@@ -1359,6 +1382,7 @@ begin
   edtMaster.Visible := HasVault;
   btnUnlock.Visible := HasVault;
   btnRecoveryUnlock.Visible := FHotkeysReady and HasVault and HasWordsInFile;
+  btnKeyUnlock.Visible := FHotkeysReady and HasVault and HasKeysInFile;
   btnFirstNew.Visible := not HasVault;
   btnFirstPhone.Visible := not HasVault and PhoneCanConnect;
   btnFirstCopy.Visible := not HasVault;
@@ -2384,15 +2408,19 @@ end;
 procedure TfrmMain.btnChangeMasterClick(Sender: TObject);
 var
   Password: string;
-  HadPhone, HadWords: boolean;
+  HadPhone, HadWords, HadKeys: boolean;
 begin
   if not AskCurrentMaster(Password) or not AskNewMaster(Password) then
     Exit;
   HadPhone := PhoneReady;
   HadWords := RecoveryKeyIndex(FVault.Lock) >= 0;
+  HadKeys := SecurityKeyCount(FVault.Lock) > 0;
   if not SetMaster(Password) then
     Exit;
   WriteLog('The master password was changed.');
+  if HadKeys then
+    Ask('Master password changed', 'The vault has a new key, so the security keys do not open it any more. ' + 'Add them again in the settings, under Security keys.',
+      mtInformation, [mrOk, 'OK']);
   if HadPhone then
     ForgetPhone(True);
   if HadWords then
@@ -6370,6 +6398,219 @@ begin
     FToast.Show('Agneta asks about every site again.')
   else
     FUnsaved := WasUnsaved;
+end;
+
+
+// ---- security keys ----------------------------------------------------------
+
+procedure TfrmMain.KeyWorkAdd(Line: TFidoLine);
+begin
+  AddVaultKey(FKeyLock, Line, FKeyPin);
+end;
+
+procedure TfrmMain.KeyWorkFind(Line: TFidoLine);
+begin
+  FKeyIndex := FindVaultKey(FKeyLock, Line, FKeyPin, FKeySecret);
+end;
+
+// The one security key that is plugged in. Says so when there is none or more.
+function TfrmMain.OpenOneKey(out Line: TFidoLine; out Info: TFidoKeyInfo): boolean;
+var
+  Names: TStringArray;
+begin
+  Result := False;
+  Line := nil;
+  Names := FidoKeysHere;
+  if Length(Names) = 0 then
+  begin
+    Ask('Security key', 'No security key was found. Plug it in and try again.' +
+      {$IFDEF LINUX}''{$ELSE}LineEnding + LineEnding + 'On this system Agneta cannot talk to security keys yet.'{$ENDIF},
+      mtInformation, [mrOk, 'OK']);
+    Exit;
+  end;
+  if Length(Names) > 1 then
+  begin
+    Ask('Security key', 'More than one security key is plugged in. Leave only the one you mean.', mtInformation, [mrOk, 'OK']);
+    Exit;
+  end;
+  try
+    Line := OpenFidoKey(Names[0]);
+    Info := ReadKeyInfo(Line);
+    Result := True;
+  except
+    on E: Exception do
+    begin
+      FreeAndNil(Line);
+      Ask('Security key', 'The security key did not answer: ' + E.Message, mtWarning, [mrOk, 'OK']);
+    end;
+  end;
+end;
+
+function TfrmMain.AskKeyPin(Line: TFidoLine; out Pin: string): boolean;
+var
+  Tries: integer;
+  Prompt: string;
+begin
+  Pin := '';
+  Prompt := 'The PIN of your security key:';
+  try
+    Tries := PinTriesLeft(Line);
+    if Tries <= 3 then
+      Prompt := Format('The PIN of your security key (%d tries left before it locks for good):', [Tries]);
+  except
+    on Exception do ;
+  end;
+  Inc(FDialogs);
+  try
+    Result := InputQuery('Security key', Prompt, True, Pin) and (Pin <> '') and not FLockDue;
+  finally
+    Dec(FDialogs);
+  end;
+end;
+
+procedure TfrmMain.KeyTrouble(const ATitle, AError: string; AStatus: byte);
+var
+  Words: string;
+begin
+  if (AError = '') and (AStatus in [0, FidoCanceled]) then
+    Exit;
+  case AStatus of
+    FidoWrongPin: Words := 'That PIN is wrong.';
+    $32: Words := 'The key has locked its PIN after too many wrong ones. Only resetting the key opens it again, ' + 'and that erases what it holds.';
+    $34: Words := 'Three wrong PINs in a row. Unplug the key, plug it in again and try once more.';
+    $27: Words := 'The key was not touched in time.';
+    else
+      Words := 'The security key said no: ' + AError;
+  end;
+  Ask(ATitle, Words, mtWarning, [mrOk, 'OK']);
+end;
+
+procedure TfrmMain.btnSecurityKeysClick(Sender: TObject);
+var
+  Line: TFidoLine;
+  Info: TFidoKeyInfo;
+  Count: integer;
+  Answer: TModalResult;
+  Err, Password: string;
+  Status: byte;
+  HadPhone: boolean;
+begin
+  Count := SecurityKeyCount(FVault.Lock);
+  if Count = 0 then
+    Answer := Ask('Security keys', 'A security key such as a YubiKey can open the vault too, instead of the master password. ' +
+      'The key stays with you; whoever has the vault file and not the key still needs the password.' + LineEnding + LineEnding +
+      'Add two keys and keep the second one safe somewhere else: a key that is lost or reset opens nothing any more. ' +
+      'The master password keeps working either way.', mtInformation, [mrYes, 'Add a key', mrCancel, 'Not now'])
+  else
+    Answer := Ask('Security keys', Format('%d security key(s) open this vault.', [Count]) + LineEnding + LineEnding +
+      'To shut a lost key out, the vault gets a new key; then the phone and every security key have to be added again.', mtInformation,
+      [mrYes, 'Add a key', mrNo, 'Shut all keys out', mrCancel, 'Close']);
+  if Answer = mrNo then
+  begin
+    if not AskCurrentMaster(Password) then
+      Exit;
+    HadPhone := PhoneReady;
+    if not NewVaultKey(Password) then
+      Exit;
+    WriteLog('All security keys were shut out.');
+    FToast.Show('No security key opens the vault any more.' + BoolToStr(HadPhone, ' Connect the phone again.', ''));
+    Exit;
+  end;
+  if Answer <> mrYes then
+    Exit;
+  if not OpenOneKey(Line, Info) then
+    Exit;
+  try
+    if not Info.KeepsSecrets then
+    begin
+      Ask('Security keys', 'This key cannot make the secret a vault needs (FIDO2 hmac-secret). A YubiKey 5 can.', mtWarning, [mrOk, 'OK']);
+      Exit;
+    end;
+    FKeyPin := '';
+    if Info.HasPin then
+    begin
+      if not AskKeyPin(Line, FKeyPin) then
+        Exit;
+    end
+    else if Ask('Security keys', 'This key has no PIN, so whoever holds it and a copy of the vault file gets in. ' + 'Setting a PIN on the key first is safer.',
+      mtWarning, [mrYes, 'Add it anyway', mrCancel, 'Cancel']) <> mrYes then
+      Exit;
+    FKeyLock := FVault.Lock;
+    if not RunWithTouch('Add a security key', Line, @KeyWorkAdd, Err, Status) then
+    begin
+      KeyTrouble('Security keys', Err, Status);
+      Exit;
+    end;
+    if not SaveLock(FKeyLock) then
+      Exit;
+    WriteLog('A security key was added.');
+    if SecurityKeyCount(FVault.Lock) = 1 then
+      Ask('Security keys', 'The key opens the vault now. Add a second one as a spare, and keep it somewhere else.', mtInformation, [mrOk, 'OK'])
+    else
+      FToast.Show('The key opens the vault now.');
+  finally
+    FKeyPin := '';
+    FKeyLock := Default(TVaultLock);
+    Line.Free;
+  end;
+end;
+
+procedure TfrmMain.btnKeyUnlockClick(Sender: TObject);
+var
+  Line: TFidoLine;
+  Info: TFidoKeyInfo;
+  Err: string;
+  Status: byte;
+begin
+  if not FLocked then
+    Exit;
+  if not OpenOneKey(Line, Info) then
+    Exit;
+  try
+    try
+      FKeyLock := FVault.LockInFile;
+    except
+      on E: Exception do
+      begin
+        lblLockInfo.Caption := E.Message;
+        Exit;
+      end;
+    end;
+    FKeyPin := '';
+    if Info.HasPin and AnyKeyWantsPin(FKeyLock) and not AskKeyPin(Line, FKeyPin) then
+      Exit;
+    FKeyIndex := -1;
+    if not RunWithTouch('Unlock with the security key', Line, @KeyWorkFind, Err, Status) then
+    begin
+      KeyTrouble('Unlock with the security key', Err, Status);
+      Exit;
+    end;
+    if FKeyIndex < 0 then
+    begin
+      lblLockInfo.Caption := 'That security key does not open this vault.';
+      Exit;
+    end;
+    if not FLocked then
+      Exit;
+    try
+      FVault.LoadWithKey(FKeyIndex, FKeySecret);
+    except
+      on E: Exception do
+      begin
+        lblLockInfo.Caption := E.Message;
+        Exit;
+      end;
+    end;
+    WriteLog('Unlocked with a security key.');
+    AfterUnlock;
+  finally
+    if Length(FKeySecret) > 0 then
+      FillChar(FKeySecret[0], Length(FKeySecret), 0);
+    FKeySecret := nil;
+    FKeyPin := '';
+    FKeyLock := Default(TVaultLock);
+    Line.Free;
+  end;
 end;
 
 end.

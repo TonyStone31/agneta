@@ -1,0 +1,67 @@
+object frmTouchKey: TfrmTouchKey
+  Left = 10
+  Height = 170
+  Top = 10
+  Width = 400
+  BorderIcons = [biSystemMenu]
+  BorderStyle = bsDialog
+  Caption = 'Agneta'
+  ClientHeight = 170
+  ClientWidth = 400
+  DesignTimePPI = 96
+  Position = poMainFormCenter
+  LCLVersion = '4.99.0.0'
+  OnCloseQuery = FormCloseQuery
+  object lblTitle: TLabel
+    Left = 16
+    Height = 26
+    Top = 14
+    Width = 368
+    Align = alTop
+    BorderSpacing.Left = 16
+    BorderSpacing.Top = 14
+    BorderSpacing.Right = 16
+    Caption = 'Security key'
+    Font.Height = -19
+    Font.Style = [fsBold]
+    ParentFont = False
+    ShowAccelChar = False
+  end
+  object lblText: TLabel
+    Left = 16
+    Height = 40
+    Top = 52
+    Width = 368
+    Align = alTop
+    AutoSize = False
+    BorderSpacing.Left = 16
+    BorderSpacing.Top = 12
+    BorderSpacing.Right = 16
+    Caption = 'Talking to the security key...'
+    ShowAccelChar = False
+    WordWrap = True
+  end
+  object btnCancel: TButton
+    AnchorSideRight.Control = Owner
+    AnchorSideRight.Side = asrBottom
+    AnchorSideBottom.Control = Owner
+    AnchorSideBottom.Side = asrBottom
+    Left = 284
+    Height = 34
+    Top = 120
+    Width = 100
+    Anchors = [akRight, akBottom]
+    BorderSpacing.Right = 16
+    BorderSpacing.Bottom = 16
+    Cancel = True
+    Caption = 'Cancel'
+    OnClick = btnCancelClick
+    TabOrder = 0
+  end
+  object tmrPoll: TTimer
+    Interval = 150
+    OnTimer = tmrPollTimer
+    Left = 24
+    Top = 112
+  end
+end
