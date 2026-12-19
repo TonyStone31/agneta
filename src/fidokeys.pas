@@ -87,6 +87,9 @@ function NewVaultCredential(Line: TFidoLine; const Pin: string): TBytes;
 // The 32 bytes the key makes of the 32 bytes of Salt, after a touch. With
 // Pin = '' it is the answer without the PIN.
 function VaultSecret(Line: TFidoLine; const Credential, Salt: TBytes; const Pin: string): TBytes;
+// A new PIN for the key; with OldPin '' the first one. The secrets of the
+// credentials stay as they were. NewPin needs 4 to 63 bytes.
+procedure ChangeKeyPin(Line: TFidoLine; const OldPin, NewPin: string);
 
 implementation
 
@@ -110,6 +113,8 @@ const
   PinTries = 1;
   KeyAgreement = 2;
   Token = 5;
+  SetPin = 3;
+  ChangePin = 4;
   TokenFor = 9;
   // what a token is for
   ForMaking = 1;
@@ -517,6 +522,35 @@ begin
   Result := Open(Agreed, CborAsBytes(CborValue(CborFirst(Data, DataSize), CborText('hmac-secret'))));
   if Length(Result) <> FidoSecretSize then
     raise EFidoKey.Create(Unexpected);
+end;
+
+
+procedure ChangeKeyPin(Line: TFidoLine; const OldPin, NewPin: string);
+var
+  Info: TFidoKeyInfo;
+  Agreed: TAgreed;
+  Padded, NewSealed, OldSealed: TBytes;
+  Request: TCborItems;
+begin
+  if (Length(NewPin) < 4) or (Length(NewPin) > 63) then
+    raise EFidoKey.Create('A PIN has 4 to 63 characters.');
+  Info := ReadKeyInfo(Line);
+  Agreed := Agree(Line, Info.PinProtocol);
+  // the new PIN goes in 64 bytes, filled up with zeros
+  Padded := BytesOf(NewPin);
+  SetLength(Padded, 64);
+  NewSealed := Seal(Agreed, Padded);
+  if OldPin = '' then
+    Request := TCborItems.Create(CborNumber(1), CborNumber(Agreed.Protocol), CborNumber(2), CborNumber(SetPin), CborNumber(3),
+      PointToCbor(Agreed.Point), CborNumber(4), CborBytes(Mark(Agreed.Protocol, Agreed.MarkKey, NewSealed)), CborNumber(5), CborBytes(NewSealed))
+  else
+  begin
+    OldSealed := Seal(Agreed, Copy(Sha256(BytesOf(OldPin)), 0, BlockSize));
+    Request := TCborItems.Create(CborNumber(1), CborNumber(Agreed.Protocol), CborNumber(2), CborNumber(ChangePin), CborNumber(3),
+      PointToCbor(Agreed.Point), CborNumber(4), CborBytes(Mark(Agreed.Protocol, Agreed.MarkKey, Concat(NewSealed, OldSealed))),
+      CborNumber(5), CborBytes(NewSealed), CborNumber(6), CborBytes(OldSealed));
+  end;
+  Line.Ask(ClientPin, CborMap(Request));
 end;
 
 end.

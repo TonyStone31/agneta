@@ -557,6 +557,7 @@ type
     function OpenOneKey(out Line: TFidoLine; out Info: TFidoKeyInfo): boolean;
     function AskKeyPin(Line: TFidoLine; out Pin: string): boolean;
     procedure KeyTrouble(const ATitle, AError: string; AStatus: byte);
+    procedure ChangeKeyPinAsked;
     procedure LoadWhatsNew;
     procedure StackLock;
     function TrySecret(const Secret: TBytes; out AMessage: string): boolean;
@@ -6500,11 +6501,11 @@ begin
     Answer := Ask('Security keys', 'A security key such as a YubiKey can open the vault too, instead of the master password. ' +
       'The key stays with you; whoever has the vault file and not the key still needs the password.' + LineEnding + LineEnding +
       'Add two keys and keep the second one safe somewhere else: a key that is lost or reset opens nothing any more. ' +
-      'The master password keeps working either way.', mtInformation, [mrYes, 'Add a key', mrCancel, 'Not now'])
+      'The master password keeps working either way.', mtInformation, [mrYes, 'Add a key', mrRetry, 'Change the key''s PIN', mrCancel, 'Not now'])
   else
     Answer := Ask('Security keys', Format('%d security key(s) open this vault.', [Count]) + LineEnding + LineEnding +
       'To shut a lost key out, the vault gets a new key; then the phone and every security key have to be added again.', mtInformation,
-      [mrYes, 'Add a key', mrNo, 'Shut all keys out', mrCancel, 'Close']);
+      [mrYes, 'Add a key', mrRetry, 'Change the key''s PIN', mrNo, 'Shut all keys out', mrCancel, 'Close']);
   if Answer = mrNo then
   begin
     if not AskCurrentMaster(Password) then
@@ -6514,6 +6515,11 @@ begin
       Exit;
     WriteLog('All security keys were shut out.');
     FToast.Show('No security key opens the vault any more.' + BoolToStr(HadPhone, ' Connect the phone again.', ''));
+    Exit;
+  end;
+  if Answer = mrRetry then
+  begin
+    ChangeKeyPinAsked;
     Exit;
   end;
   if Answer <> mrYes then
@@ -6609,6 +6615,67 @@ begin
     FKeySecret := nil;
     FKeyPin := '';
     FKeyLock := Default(TVaultLock);
+    Line.Free;
+  end;
+end;
+
+
+// A new PIN on the key that is plugged in. The vault opens with it as before.
+procedure TfrmMain.ChangeKeyPinAsked;
+var
+  Line: TFidoLine;
+  Info: TFidoKeyInfo;
+  OldPin, NewPin, Again: string;
+  Ok: boolean;
+begin
+  if not OpenOneKey(Line, Info) then
+    Exit;
+  OldPin := '';
+  NewPin := '';
+  Again := '';
+  try
+    if Info.HasPin and not AskKeyPin(Line, OldPin) then
+      Exit;
+    Inc(FDialogs);
+    try
+      Ok := InputQuery('Security key', 'The new PIN (4 to 63 characters, and more than 4 is safer):', True, NewPin) and not FLockDue and
+        InputQuery('Security key', 'The new PIN again:', True, Again) and not FLockDue;
+    finally
+      Dec(FDialogs);
+    end;
+    if not Ok then
+      Exit;
+    if NewPin <> Again then
+    begin
+      Ask('Security key', 'The two PINs were not the same. Nothing was changed.', mtWarning, [mrOk, 'OK']);
+      Exit;
+    end;
+    if (Length(NewPin) < 4) or (Length(NewPin) > 63) then
+    begin
+      Ask('Security key', 'A PIN has 4 to 63 characters. Nothing was changed.', mtWarning, [mrOk, 'OK']);
+      Exit;
+    end;
+    Screen.Cursor := crHourGlass;
+    try
+      try
+        ChangeKeyPin(Line, OldPin, NewPin);
+      except
+        on E: EFidoKey do
+        begin
+          Screen.Cursor := crDefault;
+          KeyTrouble('Security key', E.Message, E.Status);
+          Exit;
+        end;
+      end;
+    finally
+      Screen.Cursor := crDefault;
+    end;
+    WriteLog('The PIN of a security key was changed.');
+    Ask('Security key', 'The key has its new PIN. It opens the vault as before; use the new PIN from now on.', mtInformation, [mrOk, 'OK']);
+  finally
+    OldPin := '';
+    NewPin := '';
+    Again := '';
     Line.Free;
   end;
 end;
