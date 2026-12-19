@@ -9,7 +9,7 @@ interface
 
 uses
   LCLVersion, Classes, SysUtils, ComCtrls, Forms, Controls, Graphics, Dialogs, ExtCtrls, Menus,
-  Buttons, StdCtrls, Spin, Grids, LCLType, LCLIntf, LCLProc, LMessages, Clipbrd, XMLPropStorage,
+  Buttons, StdCtrls, Spin, Grids, LCLType, LCLIntf, LCLProc, LMessages, Clipbrd, XMLPropStorage, SafeSettings,
   InkEdit, Math, UnlockShow, StatusLine, LoginTyper, HotKeyBox, HIDHotkey, HIDMouseAndKeyInput, WindowManager,
   WindowManagerIntf, Toast, InfoBar, FileEye, VaultStore, VaultCrypt, VaultOpener, VaultLog, frmlogu, PasswordAudit,
   OneTimeCode, KindFields, KindTexts, FidoKeys, loginwatch, SeenLogins, PhoneLink, PhoneJob, frmloginpopupu, frmsaveloginu, frmphonewinu, FileAssMan,
@@ -785,6 +785,9 @@ begin
   DiagStart(LogFile);
   Diag('Started.');
   LoadWhatsNew;
+  // an empty or broken file goes aside, and the defaults are used
+  if SetAsideIfBroken(SettingsFile) then
+    Diag('The settings file could not be read. It was set aside, and the defaults are used.');
   XMLPropStorage.FileName := SettingsFile;
   // pulling the stick out ends Agneta
   if RunsFromStick then

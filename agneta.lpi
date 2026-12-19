@@ -407,6 +407,11 @@
         <Filename Value="src/keyvault.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
+      <Unit>
+        <Filename Value="src/safesettings.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="SafeSettings"/>
+      </Unit>
     </Units>
   </ProjectOptions>
   <CompilerOptions>
