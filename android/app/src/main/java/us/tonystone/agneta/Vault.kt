@@ -37,7 +37,7 @@ class Made(val password: String, val site: String, val time: String)
 /** KindKeys in vaultstore.pas. */
 enum class Kind(val key: String, val title: String, val icon: Int) {
     Login("login", "login", R.drawable.ui_login), Note("note", "note", R.drawable.ui_note),
-    Card("card", "payment card", R.drawable.ic_card), Person("person", "person", R.drawable.ic_person)
+    Card("card", "bank card", R.drawable.ic_card), Person("person", "person", R.drawable.ic_person)
 }
 
 /** What paycards.pas says of a card number and its date. */
@@ -74,7 +74,7 @@ class Entry(
     val below: String get() = when (kind) {
         Kind.Login -> user
         Kind.Note -> "Note"
-        Kind.Card -> listOf(card?.masked ?: "", if (card?.isExpired == true) "expired" else "").filter { it != "" }.joinToString("  -  ").ifEmpty { "Card" }
+        Kind.Card -> listOf(card?.masked ?: "", if (card?.isExpired == true) "expired" else "").filter { it != "" }.joinToString("  -  ").ifEmpty { "Bank card" }
         Kind.Person -> listOf(fullName(more::get).takeIf { it != title } ?: "", more["email"] ?: "", more["phone"] ?: "", more["city"] ?: "")
             .firstOrNull { it != "" } ?: "Person"
     }
@@ -120,7 +120,6 @@ object Vault {
     private external fun scanCodes(gray: ByteArray, width: Int, height: Int): ByteArray
     private external fun exportFacts(export: ByteArray): ByteArray
     private external fun withExport(file: ByteArray, key: ByteArray, export: ByteArray, decode: Boolean): ByteArray
-    private external fun withNotesTurned(file: ByteArray, key: ByteArray): ByteArray
     private external fun code(secret: ByteArray, time: Long): ByteArray
     private external fun cardFacts(number: ByteArray, date: ByteArray): ByteArray
     private external fun score(page: ByteArray, saved: ByteArray): Int
@@ -563,7 +562,6 @@ object Vault {
         rework(context, { file, key -> withExport(file, key, export, decode) }, done)
 
     /** Makes cards and people of LastPass's notes, which go to the trash. done gets how many, and a text when it did not work. */
-    fun turnNotes(context: Context, done: (Int, String?) -> Unit) = rework(context, ::withNotesTurned) { counts, _, problem -> done(counts.firstOrNull() ?: 0, problem) }
 
     /** For what changes many entries at once. The answer of act is a line with numbers, other lines, an empty one, and the new file. */
     private fun rework(context: Context, act: (ByteArray, ByteArray) -> ByteArray, done: (List<Int>, List<String>, String?) -> Unit) {

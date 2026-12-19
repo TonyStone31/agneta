@@ -76,30 +76,13 @@ class Importer(private val activity: MainActivity, private val ask: (AlertDialog
             if (activity.isDestroyed) return@addExport
             if (problem != null) return@addExport say("Nothing was added. $problem")
             done()
-            val text = "Added: ${counts[0]}. The vault was compared with the export, and every field matches.\n\nThe CSV holds all passwords in plain text: delete it now. " +
+            val turned = if (counts.getOrElse(1) { 0 } > 0) " Of them, ${counts[1]} were bank cards or addresses in LastPass's notes and are bank cards and people now." else ""
+            val text = "Added: ${counts[0]}.$turned The vault was compared with the export, and every field matches.\n\nThe CSV holds all passwords in plain text: delete it now. " +
                 "Attachments are not in it." + if (odd.isEmpty()) "" else "\n\nWorth a look, because the rows are unusual:\n" + odd.take(20).joinToString("\n")
             ask(box("Import from LastPass", text)
-                .setPositiveButton("Delete the CSV") { _, _ -> delete(file); offerCards(counts[1]) }
-                .setNegativeButton("Keep it") { _, _ -> offerCards(counts[1]) })
+                .setPositiveButton("Delete the CSV") { _, _ -> delete(file) }
+                .setNegativeButton("Keep it", null))
         }
-    }
-
-    /** LastPass exports its cards and addresses as notes. */
-    private fun offerCards(count: Int) {
-        if (count == 0 || Vault.entries == null) return
-        ask(box("Cards and addresses", "LastPass notes with a card or an address: $count.\n\nAgneta can turn them into cards and people. Nothing in them is lost, and the notes stay in the trash for ${MainActivity.TRASH_DAYS} days." +
-            if (Vault.isOnlyHere(activity)) "" else "\n\nUpdate Agneta on your computers first. An older one cannot open a vault with cards.")
-            .setPositiveButton("Turn into cards") { _, _ ->
-                Vault.turnNotes(activity) { turned, problem ->
-                    if (activity.isDestroyed) return@turnNotes
-                    if (problem != null) say("Nothing was changed. $problem")
-                    else {
-                        done()
-                        Toast.makeText(activity, "Turned into cards and people: $turned.", Toast.LENGTH_LONG).show()
-                    }
-                }
-            }
-            .setNegativeButton("Not now", null))
     }
 
     private fun delete(file: Uri?) {

@@ -544,7 +544,7 @@ begin
     Add(Earlier, 'Earlier passwords and other earlier values: %d.');
     Add(Extra, 'Fields that came from an import and have no column: %d.');
     Add(NoteURLs, 'Addresses of notes: %d.');
-    Add(Forms, 'Cards and people as such: %d. They become notes with a line for each field.');
+    Add(Forms, 'Bank cards and people as such: %d. They become notes with a line for each field.');
     Lines.Add('The dates when entries were made and changed.');
   end
   else

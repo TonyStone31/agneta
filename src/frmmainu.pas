@@ -247,7 +247,6 @@ type
     btnPurge: TButton;
     mnuSep1: TMenuItem;
     mnuImport: TMenuItem;
-    mnuTurnNotes: TMenuItem;
     mnuPhone: TMenuItem;
     mnuSettings: TMenuItem;
     mnuLog: TMenuItem;
@@ -366,7 +365,6 @@ type
     procedure grdMadeMouseUp(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: integer);
     procedure grdMadeMouseWheel(Sender: TObject; Shift: TShiftState; WheelDelta: integer; MousePos: TPoint; var Handled: boolean);
     procedure mnuImportClick(Sender: TObject);
-    procedure mnuTurnNotesClick(Sender: TObject);
     procedure mnuTrayLockClick(Sender: TObject);
     procedure mnuNewLoginClick(Sender: TObject);
     procedure btnAddClick(Sender: TObject);
@@ -1255,7 +1253,6 @@ var
   P: TPoint;
 begin
   mnuTrash.ImageIndex := IfThen(HasTrash, icTrashFull, icTrashEmpty);
-  mnuTurnNotes.Visible := not FLocked and (NotesToTurn(FVault) > 0);
   P := btnMenu.ClientToScreen(Point(0, btnMenu.Height));
   mnuMain.PopUp(P.X, P.Y);
 end;
@@ -2945,46 +2942,6 @@ begin
     ImportFile(dlgCsv.FileName);
 end;
 
-// LastPass exports its cards and addresses as notes.
-procedure TfrmMain.mnuTurnNotesClick(Sender: TObject);
-const
-  MostNames = 8;
-var
-  Names: TStringList;
-  Count: integer;
-  Saved: TBytes;
-  SavedSeen: string;
-begin
-  if FLocked or not LeaveEntry then
-    Exit;
-  Names := TStringList.Create;
-  try
-    Count := NotesToTurn(FVault, Names);
-    if Count = 0 then
-      Exit;
-    while Names.Count > MostNames do
-      Names.Delete(Names.Count - 1);
-    if Count > MostNames then
-      Names.Add(Format('and %d more', [Count - MostNames]));
-    if Ask('Cards and addresses', Format('LastPass notes with a card or an address: %d.', [Count]) + LineEnding + LineEnding + Names.Text +
-      LineEnding + Format('Agneta can turn them into cards and people. Nothing in them is lost, and the notes stay in the trash for %d days.', [TrashDays]) +
-      LineEnding + LineEnding + 'Update Agneta on your other computers and your phone first. An older one cannot open a vault with cards.',
-      mtConfirmation, [mrYes, 'Turn into cards', mrCancel, 'Not now']) <> mrYes then
-      Exit;
-  finally
-    Names.Free;
-  end;
-  CloseEntry;
-  Saved := FVault.Sealed;
-  SavedSeen := FVault.Seen;
-  TurnNotes(FVault);
-  if SaveVault then
-    FToast.Show(Format('Turned into cards and people: %d.', [Count]))
-  else
-    FVault.TakeSealed(Saved, SavedSeen);
-  RefreshList;
-end;
-
 procedure TfrmMain.ImportFile(const FileName: string);
 var
   Import: TLastPassImport;
@@ -3083,12 +3040,12 @@ begin
     else
     begin
       Report := Format('Logins in the export: %d. Notes: %d. Added: %d.', [Import.Count - Import.NoteCount, Import.NoteCount, Added]) +
+        BoolToStr(Import.Turned > 0, Format(' Of the notes, %d were bank cards or addresses and are bank cards and people now.', [Import.Turned]), '') +
         LineEnding + LineEnding + 'The saved vault was read back and every field matches the export.' + LineEnding + LineEnding +
         'The CSV holds all passwords in plain text: delete it once you are done. ' + 'Attachments are not in it; save them from LastPass and attach them here.';
       if Import.Warnings.Count > 0 then
         Report := Report + LineEnding + LineEnding + 'Worth a look, because the rows are unusual:' + LineEnding + Import.Warnings.Text;
       Ask('Import', Report, mtInformation, [mrOk]);
-      mnuTurnNotesClick(nil);
     end;
   finally
     Screen.Cursor := crDefault;
@@ -3261,8 +3218,8 @@ end;
 
 function TfrmMain.NothingText: string;
 const
-  What: array[TKindShown] of string = ('entry', 'login', 'note', 'card', 'person');
-  Plural: array[TKindShown] of string = ('entries', 'logins', 'notes', 'cards', 'people');
+  What: array[TKindShown] of string = ('entry', 'login', 'note', 'bank card', 'person');
+  Plural: array[TKindShown] of string = ('entries', 'logins', 'notes', 'bank cards', 'people');
 begin
   if Trim(edtFind.Text) <> '' then
     Result := Format('No %s has "%s".', [What[FKindShown], Trim(edtFind.Text)])
@@ -3913,7 +3870,7 @@ end;
 
 procedure TfrmMain.OpenEntry(Entry: TVaultEntry; IsNew: boolean);
 const
-  NewTitles: array[TEntryKind] of string = ('New login', 'New note', 'New card', 'New person');
+  NewTitles: array[TEntryKind] of string = ('New login', 'New note', 'New bank card', 'New person');
 var
   Other: TVaultEntry;
   Groups: TStringList;

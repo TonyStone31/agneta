@@ -310,7 +310,7 @@ object frmMain: TfrmMain
           Left = 0
           Height = 36
           Top = 0
-          Width = 48
+          Width = 44
           Align = alLeft
           Caption = 'All'
           Checked = True
@@ -322,7 +322,7 @@ object frmMain: TfrmMain
           Left = 50
           Height = 36
           Top = 0
-          Width = 72
+          Width = 66
           Align = alLeft
           BorderSpacing.Left = 2
           Caption = 'Logins'
@@ -334,7 +334,7 @@ object frmMain: TfrmMain
           Left = 124
           Height = 36
           Top = 0
-          Width = 66
+          Width = 60
           Align = alLeft
           BorderSpacing.Left = 2
           Caption = 'Notes'
@@ -346,19 +346,19 @@ object frmMain: TfrmMain
           Left = 192
           Height = 36
           Top = 0
-          Width = 66
+          Width = 88
           Align = alLeft
           BorderSpacing.Left = 2
-          Caption = 'Cards'
+          Caption = 'Bank cards'
           OnChange = btnKindClick
           Tag = 3
           TabOrder = 3
         end
         object btnKindPeople: TToggleBox
-          Left = 260
+          Left = 286
           Height = 36
           Top = 0
-          Width = 72
+          Width = 66
           Align = alLeft
           BorderSpacing.Left = 2
           Caption = 'People'
@@ -2429,7 +2429,7 @@ object frmMain: TfrmMain
       OnClick = mnuNewLoginClick
     end
     object mnuNewCard: TMenuItem
-      Caption = 'New card'
+      Caption = 'New bank card'
       ImageIndex = 29
       OnClick = mnuNewLoginClick
     end
@@ -2465,11 +2465,6 @@ object frmMain: TfrmMain
       Caption = 'Import from LastPass...'
       ImageIndex = 12
       OnClick = mnuImportClick
-    end
-    object mnuTurnNotes: TMenuItem
-      Caption = 'Turn notes into cards...'
-      ImageIndex = 29
-      OnClick = mnuTurnNotesClick
     end
     object mnuPhone: TMenuItem
       Caption = 'Phone'
@@ -2525,7 +2520,7 @@ object frmMain: TfrmMain
       OnClick = mnuNewLoginClick
     end
     object mnuAddCard: TMenuItem
-      Caption = 'New card'
+      Caption = 'New bank card'
       ImageIndex = 29
       OnClick = mnuNewLoginClick
     end

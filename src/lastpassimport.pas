@@ -21,6 +21,7 @@ type
     FIDs: array of string;   // the entry made from each row
     FWarnings: TStringList;
     FDecodeEntities: boolean;
+    FTurned: integer;
     function Value(Row: integer; const Column: string): string;
     function Clean(const S: string): string;
     procedure CheckRows;
@@ -38,9 +39,12 @@ type
     property DecodeEntities: boolean read FDecodeEntities write FDecodeEntities;
     // A new entry from a row, owned by the caller.
     function MakeEntry(Row: integer): TVaultEntry;
-    // Adds every row to Vault and returns how many. With SkipKnown, a row the
+    // Adds every row to Vault and returns how many. A note that is a bank card
+    // or an address goes in as a card or a person. With SkipKnown, a row the
     // vault already holds in full is left out.
     function AddTo(Vault: TVault; SkipKnown: boolean): integer;
+    // How many notes AddTo made cards and people of.
+    property Turned: integer read FTurned;
     // Compares Vault, normally read back from disk, with the export. The list
     // has a line for each difference, so empty means nothing was lost.
     procedure Compare(Vault: TVault; Differences: TStrings);
@@ -240,10 +244,11 @@ end;
 function TLastPassImport.AddTo(Vault: TVault; SkipKnown: boolean): integer;
 var
   R, I, Before: integer;
-  E: TVaultEntry;
+  E, Made: TVaultEntry;
   Taken: array of boolean;
 begin
   Result := 0;
+  FTurned := 0;
   Before := Vault.Entries.Count;
   // each entry of the vault stands for one row, so twins in the export stay twins
   Taken := nil;
@@ -264,6 +269,17 @@ begin
       E.Free
     else
     begin
+      // LastPass exports its cards and addresses as notes
+      Made := nil;
+      if E.Kind = ekNote then
+        Made := EntryFromNote(E);
+      if Made <> nil then
+      begin
+        E.Free;
+        E := Made;
+        FIDs[R] := E.ID;
+        Inc(FTurned);
+      end;
       Vault.Add(E);
       Inc(Result);
     end;

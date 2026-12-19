@@ -22,13 +22,6 @@ function EntryFromNote(Note: TVaultEntry): TVaultEntry;
 // person. EntryFromNote makes the same entry of it again.
 function NoteFromEntry(Entry: TVaultEntry): string;
 
-// How many notes of the vault are meant to be a card or a person. With Names,
-// their names too.
-function NotesToTurn(Vault: TVault; Names: TStrings = nil): integer;
-// Adds the card or person for each of them, and the note goes to the trash.
-// The caller saves.
-function TurnNotes(Vault: TVault): integer;
-
 implementation
 
 uses
@@ -341,43 +334,6 @@ begin
   Made.Fill(efNotes, TrimRight(Left + Own));
   Made.Touch('');
   Result := Made;
-end;
-
-function IsToTurn(Entry: TVaultEntry): boolean;
-begin
-  Result := (Entry.Kind = ekNote) and (Entry.Deleted = '') and (KindOfNote(Entry[efNotes]) <> ekNote);
-end;
-
-function NotesToTurn(Vault: TVault; Names: TStrings): integer;
-var
-  Entry: TVaultEntry;
-begin
-  Result := 0;
-  for Entry in Vault.Entries do
-    if IsToTurn(Entry) then
-    begin
-      Inc(Result);
-      if Names <> nil then
-        Names.Add(Entry[efName]);
-    end;
-end;
-
-function TurnNotes(Vault: TVault): integer;
-var
-  I: integer;
-  Note: TVaultEntry;
-begin
-  Result := 0;
-  // those added meanwhile are no notes
-  for I := 0 to Vault.Entries.Count - 1 do
-  begin
-    Note := Vault.Entries[I];
-    if not IsToTurn(Note) then
-      Continue;
-    Vault.Add(EntryFromNote(Note));
-    Vault.MoveToTrash(Note);
-    Inc(Result);
-  end;
 end;
 
 end.

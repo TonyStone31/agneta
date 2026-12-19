@@ -639,7 +639,7 @@ uses
         Import.Compare(Check, Differences);
         if Differences.Count > 0 then
           raise EVaultError.CreateFmt('%d entries do not match the export, so nothing was added. The first one: %s', [Differences.Count, Differences[0]]);
-        Result := ToJava(Env, Concat(BytesOf(IntToStr(Added) + ' ' + IntToStr(NotesToTurn(Check)) + #10 + StringReplace(Import.Warnings.Text,
+        Result := ToJava(Env, Concat(BytesOf(IntToStr(Added) + ' ' + IntToStr(Import.Turned) + #10 + StringReplace(Import.Warnings.Text,
           LineEnding, #10, [rfReplaceAll]) + #10), Data));
       finally
         Wipe(Key);
@@ -797,39 +797,7 @@ uses
     end;
   end;
 
-  // Makes cards and people of LastPass's notes. The answer is a line with how
-  // many, an empty line, and the file.
-  function WithNotesTurned(Env: PJNIEnv; This: jobject; AFile, AKey: jbyteArray): jbyteArray; cdecl;
-  var
-    Key, Data: TBytes;
-    Vault: TVault;
-    Count: integer;
-  begin
-    Result := nil;
-    Key := nil;
-    Vault := nil;
-    try
-      try
-        Key := FromJava(Env, AKey);
-        Vault := VaultIn(FromJava(Env, AFile), Key);
-        Count := TurnNotes(Vault);
-        Inc(Vault.Revision);
-        Data := Vault.Sealed;
-        Result := ToJava(Env, Concat(BytesOf(IntToStr(Count) + #10#10), Data));
-      finally
-        Wipe(Key);
-        if Vault <> nil then
-          Vault.WipeKey;
-        Vault.Free;
-      end;
-    except
-      on E: Exception do
-        Fail(Env, E);
-    end;
-  end;
-
 exports
-  WithNotesTurned Name 'Java_us_tonystone_agneta_Vault_withNotesTurned',
   Audit Name 'Java_us_tonystone_agneta_Vault_audit',
   ScanCodes Name 'Java_us_tonystone_agneta_Vault_scanCodes',
   ExportFacts Name 'Java_us_tonystone_agneta_Vault_exportFacts',

@@ -15,7 +15,7 @@ Keep a copy of important passwords elsewhere too.
   the entry, settings. User name, password, one-time code and address have
   a button that copies with a click and drags into other programs.
 - **Vault**: logins and notes with folder, favorite, notes, attachments and
-  one-time codes (TOTP), payment cards with their security code, and people
+  one-time codes (TOTP), bank cards with their security code, and people
   with name, address, phone and email. Each entry keeps its earlier values, and a deleted
   one stays in the trash for 30 days, to be restored or removed for good.
   Agneta locks when the screen locks, the
@@ -26,8 +26,8 @@ Keep a copy of important passwords elsewhere too.
   After saving, the vault is read back from disk and every field compared
   with the export; anything that differs is listed. Columns Agneta has no
   field for are kept with the entry. LastPass leaves attachments out of the
-  export: save them there and attach them here. LastPass exports its cards
-  and addresses as notes, and Agneta offers to turn those into real ones.
+  export: save them there and attach them here. LastPass exports its bank
+  cards and addresses as notes; Agneta brings them in as bank cards and people.
 - **Export**: writes everything as a CSV file with LastPass's columns, or as
   Bitwarden's JSON with folders, earlier passwords and other fields, and the
   attachments into a folder. It asks for the master password, says what the
@@ -281,14 +281,14 @@ check them before you choose. ✓ yes, ◐ partly or on some plans,
 | Phone types into any computer as a keyboard | ✓ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
 | Hardware key (YubiKey) | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ |
 | Sharing and emergency access | ✗ | ✓ | ✓ | ✓ | ◐ | ✓ | ◐ | ◐ |
-| Cards and addresses filled in | ✗ | ✓ | ✓ | ✓ | ◐ | ✓ | ✓ | ✓ |
+| Bank cards and addresses filled in | ✗ | ✓ | ✓ | ✓ | ◐ | ✓ | ✓ | ✓ |
 | Imports from other managers | ◐ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Outside security audit | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 Agneta fills logins without a browser extension, on Linux, Windows and macOS. Its import is
 from LastPass and is checked field by field against the export. Attachments
 stay on the computer they were added on for now. Passkeys and a hardware key
-are planned. Cards and addresses can be stored and copied, not filled in yet.
+are planned. Bank cards and addresses can be stored and copied, not filled in yet.
 
 ### How the vault is locked
 
@@ -368,7 +368,7 @@ hotkey and typing code is LazHIDControl's.
 ## What is checked
 
 Automated checks cover the parts without a window: the generator, the vault
-file, backups, attachments, the LastPass import, the export, payment cards,
+file, backups, attachments, the LastPass import, the export, bank cards,
 one-time codes, the audit, and the matching of logins to web sites and programs. They use made-up data.
 
 ## Tried on
@@ -382,7 +382,7 @@ Android. The automated checks run on all three desktops too. ✓ works,
 |---|:-:|:-:|:-:|
 | The automated checks pass | ✓ | ✓ | ✓ |
 | A new vault, logins, notes, the generator | ✓ | ✓ | ✓ |
-| Payment cards and people | ✓ | ✓ | |
+| Bank cards and people | ✓ | ✓ | |
 | Locks and opens with the master password | ✓ | ✓ | ✓ |
 | Locks with the screen | ✓ | ✓ | ✓ |
 | Locks when the computer sleeps | ✓ | | |

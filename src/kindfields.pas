@@ -321,7 +321,7 @@ begin
     Last := CardDigits(BoxOf(efCardNumber).Text);
     Result := CardBrand(Last);
     if Result = '' then
-      Result := 'Card';
+      Result := 'Bank card';
     if Length(Last) >= 8 then
       Result := Result + ' ' + RightStr(Last, 4);
   end

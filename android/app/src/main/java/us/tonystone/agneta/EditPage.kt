@@ -47,7 +47,7 @@ class Draft(private val entry: Entry?, val kind: Kind, folder: String = "") {
     /** The name it gets when none was typed. */
     private fun name() = this["name"].trim().ifEmpty {
         when (kind) {
-            Kind.Card -> this["cardnumber"].filter { it in '0'..'9' }.let { if (it == "") "" else Vault.card(it, "").brand.ifEmpty { "Card" } + if (it.length >= 8) " " + it.takeLast(4) else "" }
+            Kind.Card -> this["cardnumber"].filter { it in '0'..'9' }.let { if (it == "") "" else Vault.card(it, "").brand.ifEmpty { "Bank card" } + if (it.length >= 8) " " + it.takeLast(4) else "" }
             Kind.Person -> fullName(::get).ifEmpty { this["company"].trim() }
             else -> webAddress(this["url"].trim())?.host?.removePrefix("www.") ?: ""
         }

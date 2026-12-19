@@ -19,7 +19,7 @@ sealed class Part(val title: String) {
     data object Favorites : Part("Favorites") { override fun has(entry: Entry) = entry.favorite }
     data object Logins : Part("Logins") { override fun has(entry: Entry) = entry.isLogin }
     data object Notes : Part("Notes") { override fun has(entry: Entry) = entry.isNote }
-    data object Cards : Part("Cards") { override fun has(entry: Entry) = entry.kind == Kind.Card }
+    data object Cards : Part("Bank cards") { override fun has(entry: Entry) = entry.kind == Kind.Card }
     data object People : Part("People") { override fun has(entry: Entry) = entry.kind == Kind.Person }
     data object Loose : Part("Without a folder") { override fun has(entry: Entry) = entry.group == "" }
 
