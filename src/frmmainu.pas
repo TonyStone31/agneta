@@ -709,7 +709,7 @@ implementation
 
 uses
   frmphoneu, frmphoneappu, ApkVersion, BlueLink, SessionWatch, DateUtils, CoreProcs, LastPassImport, LastPassNotes, VaultExport, frmexportu,
-  frmaboutu, frmautoinputu, frmnewmasterpasswordu, frmpasswordinputu, frmquestionu, frmRecoveryWordsU, RecoveryWords, KeyVault, frmtouchkeyu,
+  frmaboutu, frmautoinputu, frmnewmasterpasswordu, frmpasswordinputu, frmquestionu, frmRecoveryWordsU, RecoveryWords, KeyVault, frmtouchkeyu, frmkeypinu,
   sitematch, DiagLog, frmleaksu, ApplePages, ListStyle, StrengthBar, LeakLookup, BrowserPopup, codescan, hourglass, frmhelpu, browsersetup,
   autostart, LazFileUtils, LazUTF8, WindowPlace, ProgramHome, LoginChoice, NewCodes{$IFDEF LCLCOCOA}, CocoaConfig{$ENDIF};
 
@@ -6407,20 +6407,16 @@ end;
 function TfrmMain.AskKeyPin(Line: TFidoLine; out Pin: string): boolean;
 var
   Tries: integer;
-  Prompt: string;
 begin
-  Pin := '';
-  Prompt := 'The PIN of your security key:';
+  Tries := -1;
   try
     Tries := PinTriesLeft(Line);
-    if Tries <= 3 then
-      Prompt := Format('The PIN of your security key (%d tries left before it locks for good):', [Tries]);
   except
     on Exception do ;
   end;
   Inc(FDialogs);
   try
-    Result := InputQuery('Security key', Prompt, True, Pin) and (Pin <> '') and not FLockDue;
+    Result := AskKeyPinWindow(Tries, Pin) and (Pin <> '') and not FLockDue;
   finally
     Dec(FDialogs);
   end;
@@ -6460,9 +6456,9 @@ begin
       'Add two keys and keep the second one safe somewhere else: a key that is lost or reset opens nothing any more. ' +
       'The master password keeps working either way.', mtInformation, [mrYes, 'Add a key', mrRetry, 'Change the key''s PIN', mrCancel, 'Not now'])
   else
-    Answer := Ask('Security keys', Format('%d security key(s) open this vault.', [Count]) + LineEnding + LineEnding +
-      'To shut a lost key out, the vault gets a new key; then the phone and every security key have to be added again.', mtInformation,
-      [mrYes, 'Add a key', mrRetry, 'Change the key''s PIN', mrNo, 'Shut all keys out', mrCancel, 'Close']);
+    Answer := Ask('Security keys', BoolToStr(Count = 1, 'One security key opens this vault.', Format('%d security keys open this vault.', [Count])) +
+      LineEnding + LineEnding + 'To shut a lost key out, the vault gets a new key; then the phone and every security key have to be added again.',
+      mtInformation, [mrYes, 'Add a key', mrRetry, 'Change the key''s PIN', mrNo, 'Shut all keys out', mrCancel, 'Close']);
   if Answer = mrNo then
   begin
     if not AskCurrentMaster(Password) then
@@ -6582,36 +6578,30 @@ procedure TfrmMain.ChangeKeyPinAsked;
 var
   Line: TFidoLine;
   Info: TFidoKeyInfo;
-  OldPin, NewPin, Again: string;
+  OldPin, NewPin: string;
+  Tries: integer;
   Ok: boolean;
 begin
   if not OpenOneKey(Line, Info) then
     Exit;
   OldPin := '';
   NewPin := '';
-  Again := '';
   try
-    if Info.HasPin and not AskKeyPin(Line, OldPin) then
-      Exit;
+    Tries := -1;
+    if Info.HasPin then
+    try
+      Tries := PinTriesLeft(Line);
+    except
+      on Exception do ;
+    end;
     Inc(FDialogs);
     try
-      Ok := InputQuery('Security key', 'The new PIN (4 to 63 characters, and more than 4 is safer):', True, NewPin) and not FLockDue and
-        InputQuery('Security key', 'The new PIN again:', True, Again) and not FLockDue;
+      Ok := AskNewKeyPinWindow(Info.HasPin, Tries, OldPin, NewPin) and not FLockDue;
     finally
       Dec(FDialogs);
     end;
     if not Ok then
       Exit;
-    if NewPin <> Again then
-    begin
-      Ask('Security key', 'The two PINs were not the same. Nothing was changed.', mtWarning, [mrOk, 'OK']);
-      Exit;
-    end;
-    if (Length(NewPin) < 4) or (Length(NewPin) > 63) then
-    begin
-      Ask('Security key', 'A PIN has 4 to 63 characters. Nothing was changed.', mtWarning, [mrOk, 'OK']);
-      Exit;
-    end;
     Screen.Cursor := crHourGlass;
     try
       try
@@ -6632,7 +6622,6 @@ begin
   finally
     OldPin := '';
     NewPin := '';
-    Again := '';
     Line.Free;
   end;
 end;

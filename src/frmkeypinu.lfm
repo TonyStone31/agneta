@@ -1,0 +1,176 @@
+object frmKeyPin: TfrmKeyPin
+  Left = 10
+  Height = 380
+  Top = 10
+  Width = 400
+  BorderStyle = bsDialog
+  Caption = 'Security key'
+  ClientHeight = 380
+  ClientWidth = 400
+  DesignTimePPI = 96
+  LCLVersion = '4.99.0.0'
+  Position = poMainFormCenter
+  OnCreate = FormCreate
+  OnShow = FormShow
+  object pnlTop: TPanel
+    Left = 0
+    Height = 92
+    Top = 0
+    Width = 400
+    Align = alTop
+    BevelOuter = bvNone
+    ClientHeight = 92
+    ClientWidth = 400
+    TabOrder = 0
+    object lblTitle: TLabel
+      Left = 20
+      Height = 22
+      Top = 18
+      Width = 360
+      Anchors = [akTop, akLeft, akRight]
+      AutoSize = False
+      Caption = 'The PIN of your security key'
+      Font.Height = -17
+      Font.Style = [fsBold]
+      ParentFont = False
+    end
+    object lblHint: TLabel
+      Left = 20
+      Height = 44
+      Top = 44
+      Width = 360
+      Anchors = [akTop, akLeft, akRight]
+      AutoSize = False
+      Caption = 'hint'
+      ShowAccelChar = False
+      WordWrap = True
+    end
+  end
+  object pnlOld: TPanel
+    Left = 0
+    Height = 62
+    Top = 76
+    Width = 400
+    Align = alTop
+    BevelOuter = bvNone
+    ClientHeight = 62
+    ClientWidth = 400
+    TabOrder = 1
+    object lblOld: TLabel
+      Left = 20
+      Height = 18
+      Top = 6
+      Width = 360
+      Caption = 'PIN'
+    end
+    object edtOld: TInkEdit
+      Left = 20
+      Height = 30
+      Top = 26
+      Width = 360
+      Anchors = [akTop, akLeft, akRight]
+      PasswordChar = '*'
+      TabOrder = 0
+      OnKeyPress = EditKeyPress
+    end
+  end
+  object pnlNew: TPanel
+    Left = 0
+    Height = 62
+    Top = 138
+    Width = 400
+    Align = alTop
+    BevelOuter = bvNone
+    ClientHeight = 62
+    ClientWidth = 400
+    TabOrder = 2
+    object lblNew: TLabel
+      Left = 20
+      Height = 18
+      Top = 6
+      Width = 360
+      Caption = 'New PIN, 4 to 63 characters'
+    end
+    object edtNew: TInkEdit
+      Left = 20
+      Height = 30
+      Top = 26
+      Width = 360
+      Anchors = [akTop, akLeft, akRight]
+      PasswordChar = '*'
+      TabOrder = 0
+      OnKeyPress = EditKeyPress
+    end
+  end
+  object pnlAgain: TPanel
+    Left = 0
+    Height = 62
+    Top = 200
+    Width = 400
+    Align = alTop
+    BevelOuter = bvNone
+    ClientHeight = 62
+    ClientWidth = 400
+    TabOrder = 3
+    object lblAgain: TLabel
+      Left = 20
+      Height = 18
+      Top = 6
+      Width = 360
+      Caption = 'The new PIN again'
+    end
+    object edtAgain: TInkEdit
+      Left = 20
+      Height = 30
+      Top = 26
+      Width = 360
+      Anchors = [akTop, akLeft, akRight]
+      PasswordChar = '*'
+      TabOrder = 0
+      OnKeyPress = EditKeyPress
+    end
+  end
+  object pnlInfo: TPanel
+    Left = 20
+    Height = 40
+    Top = 268
+    Width = 360
+    Align = alTop
+    BorderSpacing.Left = 20
+    BorderSpacing.Top = 6
+    BorderSpacing.Right = 20
+    BevelOuter = bvNone
+    TabOrder = 4
+  end
+  object pnlLowBtns: TPanel
+    Left = 0
+    Height = 56
+    Top = 324
+    Width = 400
+    Align = alBottom
+    BevelOuter = bvNone
+    ClientHeight = 56
+    ClientWidth = 400
+    TabOrder = 5
+    object btnCancel: TButton
+      Left = 20
+      Height = 36
+      Top = 8
+      Width = 110
+      Cancel = True
+      Caption = 'Cancel'
+      ModalResult = 2
+      TabOrder = 1
+    end
+    object btnOk: TButton
+      Left = 250
+      Height = 36
+      Top = 8
+      Width = 130
+      Anchors = [akTop, akRight]
+      Caption = 'Next'
+      OnClick = btnOkClick
+      TabOrder = 0
+    end
+  end
+end
