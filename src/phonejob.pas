@@ -73,12 +73,20 @@ type
   private
     FVault, FMerged, FTheirs: TBytes;
     FOutcome: TDelivery;
-    FAppVersion: string;
+    FAppVersion, FFileDir, FFilesProblem: string;
     FAsksApp: boolean;
+    FFiles: TAttachmentFiles;
+    FFilesSent, FFilesGot: integer;
   protected
     procedure Work; override;
   public
-    constructor Create(const APhone: TPhone; const AVault, AMerged: TBytes);
+    // Files are the attachments the vault names, and FileDir their folder:
+    // once both have the same vault, the files follow.
+    constructor Create(const APhone: TPhone; const AVault, AMerged: TBytes; const AFiles: TAttachmentFiles = nil; const AFileDir: string = '');
+    property FilesSent: integer read FFilesSent;
+    property FilesGot: integer read FFilesGot;
+    // The vault went, but the files did not.
+    property FilesProblem: string read FFilesProblem;
     // For deChanges.
     property Theirs: TBytes read FTheirs;
     // The file that was offered to the phone.
@@ -201,7 +209,7 @@ end;
 var
   // what the last job that stopped said; a short string, as jobs may write it
   // at the same time, which at worst says a line twice
-  LastStop: ShortString;
+  LastStop: shortstring;
 
 procedure TPhoneJob.Execute;
 var
@@ -339,17 +347,31 @@ end;
 
 { TSendJob }
 
-constructor TSendJob.Create(const APhone: TPhone; const AVault, AMerged: TBytes);
+constructor TSendJob.Create(const APhone: TPhone; const AVault, AMerged: TBytes; const AFiles: TAttachmentFiles; const AFileDir: string);
 begin
   FVault := AVault;
   FMerged := AMerged;
+  FFiles := AFiles;
+  FFileDir := AFileDir;
   inherited Create(APhone);
 end;
 
 procedure TSendJob.Work;
 begin
-  if Reached then
-    FOutcome := SendVault(FStream, FPhone, FVault, FMerged, FTheirs, FAppVersion, FAsksApp);
+  if not Reached then
+    Exit;
+  FOutcome := SendVault(FStream, FPhone, FVault, FMerged, FTheirs, FAppVersion, FAsksApp);
+  // an app before 0.7.26 hangs up; that is no reason to call the vault failed
+  if (FOutcome in [deSent, deSame]) and (FFiles <> nil) and (FFileDir <> '') and Reached then
+  try
+    SyncFiles(FStream, FPhone, FFiles, FFileDir, FFilesSent, FFilesGot);
+  except
+    on E: Exception do
+      if E is EStreamError then
+        FFilesProblem := 'The connection to the phone ended.'
+      else
+        FFilesProblem := E.Message;
+  end;
 end;
 
 { TAppJob }

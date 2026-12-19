@@ -43,9 +43,14 @@ enum class Kind(val key: String, val title: String, val icon: Int) {
 /** What paycards.pas says of a card number and its date. */
 class CardFacts(val brand: String, val fits: Boolean, val grouped: String, val masked: String, val date: String, val shownDate: String, val isExpired: Boolean)
 
+/** A file attached to an entry, as the vault describes it. Its key opens its file. */
+data class Attached(val id: String, val name: String, val size: Long, val key: String, val sha256: String) {
+    override fun toString() = name
+}
+
 class Entry(
     val id: String, val kind: Kind, val favorite: Boolean, val name: String, val url: String, val user: String, val password: String,
-    val codeSecret: String, val notes: String, val group: String, val extra: List<Pair<String, String>>, val attachments: List<Pair<String, Long>>,
+    val codeSecret: String, val notes: String, val group: String, val extra: List<Pair<String, String>>, val attachments: List<Attached>,
     val programs: List<String>, val earlier: List<Earlier>, val created: String, val modified: String, val passwordSet: String,
     private val iconData: String, val deleted: String = "",
     /** What a card or a person has besides, by the names in the file. */
@@ -130,6 +135,8 @@ object Vault {
     private external fun passkeyFits(site: ByteArray, host: ByteArray): Int
     private external fun securityKeys(file: ByteArray): Int
     private external fun keyWithSecurityKey(file: ByteArray, pin: ByteArray, card: KeyCard): ByteArray
+    private external fun sealFile(data: ByteArray, key: ByteArray, id: ByteArray): ByteArray
+    private external fun openFile(blob: ByteArray, key: ByteArray, id: ByteArray): ByteArray
 
     /** See passkeys.pas. The line for the entry, then the credential ID, authenticator data, attestation object, public key and algorithm. */
     @Synchronized fun newPasskey(site: String, user: ByteArray, algorithms: List<Int>, verified: Boolean) =
@@ -200,6 +207,74 @@ object Vault {
     private fun previous(context: Context) = File(context.filesDir, "vault.previous")
     private fun offer(context: Context) = File(context.filesDir, "vault.offered")
     private fun prefs(context: Context) = context.getSharedPreferences("vault", Context.MODE_PRIVATE)
+
+    // The files of attachments, each sealed with its own key from the vault,
+    // the same as in vaultattachments on the computer.
+    private fun fileDir(context: Context) = File(context.filesDir, "vaultattachments")
+    private val FILE_NAME = Regex("[0-9a-f]{32}\\.attachment")
+    private fun fileOf(context: Context, id: String): File {
+        if (!Regex("[0-9a-f]{32}").matches(id)) throw VaultException("Bad attachment name in the vault.")
+        return File(fileDir(context), "$id.attachment")
+    }
+
+    /** The IDs of the files here. */
+    fun fileIds(context: Context): List<ByteArray> =
+        fileDir(context).listFiles()?.filter { FILE_NAME.matches(it.name) }?.map { hexBytes(it.name.take(32)) } ?: emptyList()
+
+    fun hasFile(context: Context, attached: Attached) = runCatching { fileOf(context, attached.id).isFile }.getOrDefault(false)
+
+    /** From the computer: written whole before it has its name. */
+    fun keepFile(context: Context, id: ByteArray, data: ByteArray) = synchronized(files) {
+        fileDir(context).mkdirs()
+        replace(fileOf(context, hex(id)), data)
+    }
+
+    /** For the computer; empty when it is not here. */
+    fun fileData(context: Context, id: ByteArray): ByteArray = runCatching { fileOf(context, hex(id)).readBytes() }.getOrDefault(ByteArray(0))
+
+    /** A file the vault no longer names stays as long as on the computer, for older copies of the vault. */
+    fun dropOldFiles(context: Context, named: List<ByteArray>) = synchronized(files) {
+        val keep = named.map(::hex).toSet()
+        val before = System.currentTimeMillis() - DEAD_FILE_DAYS * 86_400_000L
+        fileDir(context).listFiles()?.filter { FILE_NAME.matches(it.name) && it.name.take(32) !in keep && it.lastModified() < before }?.forEach { it.delete() }
+        // what a sync left half written
+        fileDir(context).listFiles()?.filter { it.name.endsWith(".new") && it.lastModified() < System.currentTimeMillis() - 86_400_000L }?.forEach { it.delete() }
+    }
+
+    /** What is in the file; throws when it is not on this phone or is damaged. Not on the main thread. */
+    fun openAttached(context: Context, attached: Attached): ByteArray {
+        val file = fileOf(context, attached.id)
+        if (!file.isFile) throw VaultException("This file is not on the phone yet. It comes with the next sync with the computer it was added on.")
+        val key = hexBytes(attached.key)
+        try {
+            val plain = synchronized(this) { openFile(file.readBytes(), key, attached.id.toByteArray()) }
+            if (hex(Crypto.sha256(plain)) != attached.sha256.lowercase()) throw VaultException("The file for \"${attached.name}\" is damaged.")
+            return plain
+        } finally {
+            key.fill(0)
+        }
+    }
+
+    /**
+     * Seals a file with a key of its own and adds it to the entry; it goes to
+     * the computer with the next sync. On the main thread; done as for change.
+     */
+    fun attach(context: Context, entryId: String, name: String, data: ByteArray, done: (String?) -> Unit) {
+        if (data.size > MOST_FILE_BYTES) return done("The file is larger than 100 MB.")
+        val id = newId()
+        val fileKey = Crypto.random(32)
+        val blob = runCatching { synchronized(this) { sealFile(data, fileKey, id.toByteArray()) } }.getOrElse { fileKey.fill(0); return done(it.message) }
+        val description = JSONObject().put("id", id).put("name", name).put("key", hex(fileKey)).put("sha256", hex(Crypto.sha256(data))).put("size", data.size.toLong())
+        fileKey.fill(0)
+        runCatching { keepFile(context, hexBytes(id), blob) }.onFailure { return done("The file could not be saved: ${it.message}") }
+        change(context, JSONObject().put("id", entryId).put("attach", description)) { problem ->
+            if (problem != null) runCatching { fileOf(context, id).delete() }
+            done(problem)
+        }
+    }
+
+    private fun hex(data: ByteArray) = data.joinToString("") { "%02x".format(it) }
+    private fun hexBytes(text: String) = ByteArray(text.length / 2) { text.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
 
     fun exists(context: Context) = file(context).isFile
     fun receivedAt(context: Context) = file(context).lastModified()
@@ -646,7 +721,7 @@ object Vault {
                 o.getString("id"), kindOf(o.optString("kind")), o.optBoolean("favorite"), o.optString("name"), o.optString("url"),
                 o.optString("username"), o.optString("password"), o.optString("totp"), o.optString("notes"), o.optString("group"),
                 o.objects("extra").map { it.optString("name") to it.optString("value") },
-                o.objects("attachments").map { it.optString("name") to it.optLong("size") },
+                o.objects("attachments").map { Attached(it.optString("id"), it.optString("name"), it.optLong("size"), it.optString("key"), it.optString("sha256")) },
                 o.optJSONArray("programs")?.let { a -> (0 until a.length()).map(a::optString) } ?: emptyList(),
                 o.objects("history").map { Earlier(it.optString("when"), it.optString("field"), it.optString("value")) }.filter { it.value != "" },
                 o.optString("created"), o.optString("modified"), o.optString("passwordset"),
@@ -663,6 +738,9 @@ object Vault {
 
     // VaultFormat in vaultstore.pas, and its words
     private const val VAULT_FORMAT = 3
+    // as DeadBlobDays and MaxAttachmentSize in vaultstore.pas
+    private const val DEAD_FILE_DAYS = 60
+    private const val MOST_FILE_BYTES = 100 * 1024 * 1024
     private const val NEWER = "This vault was written by a newer Agneta. Update this copy first."
 
     /** As the computer has it: lower case, no www. and no port. */

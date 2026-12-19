@@ -16,7 +16,15 @@ import java.time.format.FormatStyle
 /** Everything the vault has for one entry, to read and to copy. */
 class EntryPage(private val pieces: Pieces, private val entry: Entry, private val copy: (String, String) -> Unit,
                 private val type: (String, String, Boolean) -> Unit, private val browse: (Uri) -> Unit, trash: () -> Unit,
-                private val dropProgram: (String) -> Unit) {
+                private val files: Files, private val dropProgram: (String) -> Unit) {
+    /** What the page asks of the screen for the files of the entry. */
+    interface Files {
+        fun open(attached: Attached)
+        fun add()
+        fun drop(attached: Attached)
+        fun isHere(attached: Attached): Boolean
+    }
+
     private val column = LinearLayout(pieces.activity).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(pieces.dp(20), pieces.dp(8), pieces.dp(8), pieces.dp(24))
@@ -41,8 +49,7 @@ class EntryPage(private val pieces: Pieces, private val entry: Entry, private va
         if (entry.notes != "") field(if (entry.isNote) "Note" else "Notes", entry.notes)
         for ((name, value) in entry.extra) if (value != "") field(name, value)
         if (!entry.isLogin && entry.group != "") field("Folder", entry.group, copies = false)
-        if (entry.attachments.isNotEmpty()) field("Files, only on the computer",
-            entry.attachments.joinToString("\n") { (name, size) -> if (size > 0) "$name  (${Formatter.formatShortFileSize(pieces.activity, size)})" else name }, copies = false)
+        files()
         if (entry.programs.isNotEmpty()) programs()
         if (entry.earlier.isNotEmpty()) earlier()
         val dates = listOf("Password from" to entry.passwordSet, "Changed" to entry.modified, "Added" to entry.created)
@@ -54,6 +61,31 @@ class EntryPage(private val pieces: Pieces, private val entry: Entry, private va
             compoundDrawablePadding = pieces.dp(8)
             setPadding(0, 0, pieces.dp(12), 0)
         }, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = pieces.dp(16) })
+    }
+
+    /** Each opens with a tap; one not here yet says so. A long press takes it off. */
+    private fun files() {
+        if (entry.attachments.isNotEmpty())
+            column.addView(pieces.label("Files", 13f, pieces.faint).apply { setPadding(0, pieces.dp(14), 0, 0) })
+        for (attached in entry.attachments) {
+            val size = if (attached.size > 0) "  (${Formatter.formatShortFileSize(pieces.activity, attached.size)})" else ""
+            val here = files.isHere(attached)
+            val row = LinearLayout(pieces.activity).apply { gravity = Gravity.CENTER_VERTICAL; minimumHeight = pieces.dp(48) }
+            row.addView(pieces.label(attached.name + size + if (here) "" else "\nOn the computer, comes with the next sync", 17f, if (here) pieces.ink else pieces.faint),
+                LinearLayout.LayoutParams(0, WRAP, 1f))
+            row.isClickable = true
+            row.isFocusable = true
+            row.contentDescription = "Open ${attached.name}"
+            row.setOnClickListener { files.open(attached) }
+            row.addView(pieces.icon(R.drawable.ui_delete, "Take off: ${attached.name}") { files.drop(attached) })
+            column.addView(row, LinearLayout.LayoutParams(MATCH, WRAP))
+        }
+        column.addView(pieces.textButton("Add a file...") { files.add() }.apply {
+            setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ui_add, 0, 0, 0)
+            compoundDrawableTintList = pieces.ink
+            compoundDrawablePadding = pieces.dp(8)
+            setPadding(0, 0, pieces.dp(12), 0)
+        }, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = pieces.dp(8) })
     }
 
     /** The app is in sight again. */

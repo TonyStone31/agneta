@@ -127,6 +127,7 @@ private val UNLOCKING = "Agneta unlock 1".toByteArray()
 private val VAULT = "Agneta vault 1".toByteArray()
 private val APP = "Agneta app 1".toByteArray()
 private val HOLD = "Agneta hold 1".toByteArray()
+private val FILES = "Agneta files 1".toByteArray()
 
 private fun text(bytes: ByteArray) =
     String(bytes).filter { !it.isISOControl() }.take(40).ifBlank { "computer" }
@@ -205,7 +206,7 @@ class Delivery(private val wire: Wire, message: ByteArray, channelKey: ByteArray
         val theirs = checked(message, channelKey)
         val keys = Crypto.newKeys()
         own = Crypto.point(keys)
-        transcript = Crypto.sha256(when (message[0].toInt().toChar()) { 'A' -> APP; 'H' -> HOLD; else -> VAULT }, message, own)
+        transcript = Crypto.sha256(when (message[0].toInt().toChar()) { 'A' -> APP; 'H' -> HOLD; 'F' -> FILES; else -> VAULT }, message, own)
         val shared = Crypto.derive(channelKey, Crypto.agree(keys, theirs), transcript)
         fromPhone = Crypto.derive(transcript, shared, "from phone".toByteArray())
         fromComputer = Crypto.derive(transcript, shared, "from computer".toByteArray())
@@ -270,6 +271,56 @@ class Delivery(private val wire: Wire, message: ByteArray, channelKey: ByteArray
         return data
     }
 
+    /** The files of attachments this phone has, by their IDs. */
+    fun answerFiles(have: List<ByteArray>) = wire.send(
+        byteArrayOf('f'.code.toByte()) + own + Crypto.seal(fromPhone, have.fold(ByteArray(0)) { all, id -> all + id }, transcript)
+    )
+
+    class FileList(val coming: Int, val wanted: List<ByteArray>, val named: List<ByteArray>)
+
+    fun receiveFileList(): FileList {
+        val message = wire.receive(0xFFFF)
+        if (message[0] != 'L'.code.toByte()) throw ProtocolError("unexpected")
+        val list = Crypto.open(fromComputer, message.copyOfRange(1, message.size), transcript + "list".toByteArray())
+        if (list.size < 8 || (list.size - 8) % Crypto.ID != 0) throw ProtocolError("bad length")
+        val coming = list.copyOf(4).fold(0L) { sum, b -> sum * 256 + (b.toInt() and 255) }
+        val wanted = list.copyOfRange(4, 8).fold(0L) { sum, b -> sum * 256 + (b.toInt() and 255) }
+        val ids = (8 until list.size step Crypto.ID).map { list.copyOfRange(it, it + Crypto.ID) }
+        if (coming > 100000 || wanted > ids.size) throw ProtocolError("bad length")
+        return FileList(coming.toInt(), ids.take(wanted.toInt()), ids.drop(wanted.toInt()))
+    }
+
+    private fun partText(what: String, n: Int) = transcript + what.toByteArray() + place(n)
+
+    /** One file from the computer: its ID and what it is. */
+    fun receivePart(n: Int): Pair<ByteArray, ByteArray> {
+        val message = wire.receive()
+        if (message[0] != 'D'.code.toByte()) throw ProtocolError("unexpected")
+        val head = Crypto.open(fromComputer, message.copyOfRange(1, message.size), partText("file", n))
+        if (head.size != 4 + Crypto.HASH + Crypto.ID) throw ProtocolError("unexpected")
+        val size = head.take(4).fold(0L) { sum, b -> sum * 256 + (b.toInt() and 255) }
+        if (size > FILE_LIMIT) throw ProtocolError("too big")
+        val data = ByteArray(size.toInt())
+        val text = partText("part", n)
+        var filled = 0
+        while (filled < data.size) {
+            val piece = Crypto.open(fromComputer, wire.receive(0xFFFF), text + place(filled))
+            if (piece.isEmpty() || piece.size > data.size - filled) throw ProtocolError("bad length")
+            piece.copyInto(data, filled)
+            filled += piece.size
+        }
+        if (!MessageDigest.isEqual(head.copyOfRange(4, 4 + Crypto.HASH), Crypto.sha256(data))) throw ProtocolError("changed on the way")
+        return head.copyOfRange(4 + Crypto.HASH, head.size) to data
+    }
+
+    /** One the computer asked for; empty when it is not here. */
+    fun sendPart(n: Int, id: ByteArray, data: ByteArray) {
+        wire.send(byteArrayOf('D'.code.toByte()) + Crypto.seal(fromPhone, place(data.size) + Crypto.sha256(data) + id, partText("file", n)))
+        val text = partText("part", n)
+        for (at in data.indices step PIECE)
+            wire.send(Crypto.seal(fromPhone, data.copyOfRange(at, minOf(at + PIECE, data.size)), text + place(at)))
+    }
+
     fun confirmStored() = confirm("stored")
 
     fun refuse() = confirm("refused")
@@ -281,6 +332,9 @@ class Delivery(private val wire: Wire, message: ByteArray, channelKey: ByteArray
         const val VERSION = 2
         const val APP_VERSION = 1
         const val HOLD_VERSION = 1
+        const val FILES_VERSION = 1
+        /** The largest attachment, sealed. */
+        const val FILE_LIMIT = 101L * 1024 * 1024
         private const val PIECE = 16384
         private const val LIMIT = 64L * 1024 * 1024
     }

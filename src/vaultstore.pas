@@ -201,6 +201,8 @@ type
     // "dropprogram" one it is no longer offered in. "purge" alone takes a deleted
     // entry out for good, or all of them when "id" is empty. "made" alone is a
     // password from the generator, for "madefor", and "dropmade" forgets one.
+    // "attach" is an object for a file the phone sealed (see TakeAttachment),
+    // and "dropattach" the ID of one to take off.
     procedure ApplyChange(const Json: string);
     // Overwrites the key in memory. The vault can only be freed after that.
     procedure WipeKey;
@@ -223,6 +225,8 @@ type
     procedure RemoveAttachment(Entry: TVaultEntry; Index: integer);
     // Back where it was, when that could not be saved.
     procedure PutBackAttachment(Entry: TVaultEntry; Index: integer; const Attachment: TAttachment);
+    // Adds the one From describes: id, name, key, sha256, size.
+    procedure TakeAttachment(Entry: TVaultEntry; From: TJSONObject);
 
     function AttachmentDir: string;
     function BackupDir: string;
@@ -1225,6 +1229,13 @@ begin
         MoveToTrash(Entry)
       else
         Restore(Entry);
+    // a file attached on the phone, which sealed it with its own key
+    if O.Find('attach') is TJSONObject then
+      TakeAttachment(Entry, O.Objects['attach']);
+    if O.Get('dropattach', '') <> '' then
+      for I := High(Entry.Attachments) downto 0 do
+        if Entry.Attachments[I].ID = O.Strings['dropattach'] then
+          RemoveAttachment(Entry, I);
     Inc(Revision);
   finally
     Data.Free;
@@ -1783,6 +1794,26 @@ begin
   I := MarkOf(Attachment.ID, FDeadBlobs);
   if I >= 0 then
     Delete(FDeadBlobs, I, 1);
+end;
+
+procedure TVault.TakeAttachment(Entry: TVaultEntry; From: TJSONObject);
+var
+  A: TAttachment;
+begin
+  A.ID := From.Get('id', '');
+  A.Name := ExtractFileName(From.Get('name', ''));
+  A.Key := LowerCase(From.Get('key', ''));
+  A.Sha256 := LowerCase(From.Get('sha256', ''));
+  A.Size := From.Get('size', int64(-1));
+  A.Added := UtcStamp;
+  BlobFile(A.ID);   // raises for a bad one
+  if (A.Name = '') or (Length(HexToBytes(A.Key)) <> 32) or (Length(HexToBytes(A.Sha256)) <> 32) or (A.Size < 0) or (A.Size > MaxAttachmentSize) then
+    raise EVaultError.Create('The new file is described wrong.');
+  if Entry.HasAttachment(A.ID) then
+    Exit;
+  Insert(A, Entry.Attachments, Length(Entry.Attachments));
+  Revive(A);
+  Entry.Touch('');
 end;
 
 procedure TVault.PutBackAttachment(Entry: TVaultEntry; Index: integer; const Attachment: TAttachment);

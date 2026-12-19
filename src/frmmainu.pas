@@ -561,6 +561,7 @@ type
     function TrySecret(const Secret: TBytes; out AMessage: string): boolean;
     function AskCurrentMaster(out Password: string): boolean;
     function PhoneFile: string;
+    function AttachmentFiles: TAttachmentFiles;
     procedure ForgetPhone(KeepsID: boolean = False);
     function VaultHasPhone: boolean;
     procedure ConnectPhone(Sender: TObject);
@@ -1919,7 +1920,7 @@ begin
     begin
       FSendStarted := GetTickCount64;
       FSendText := FVault.RevisionText;
-      FSending := TSendJob.Create(Phone, Data, FMerged);
+      FSending := TSendJob.Create(Phone, Data, FMerged, AttachmentFiles, FVault.AttachmentDir);
     end
     else
       FSyncNote := 'The vault file changed on disk. Lock and unlock Agneta first.';
@@ -1966,6 +1967,10 @@ begin
     FSyncNote := '';
     if FSending.Outcome = deSent then
       WriteLog(Format('%s went to the phone in %.1f seconds.', [FSendText, (GetTickCount64 - FSendStarted) / 1000]));
+    if FSending.FilesSent + FSending.FilesGot > 0 then
+      WriteLog(Format('Files of attachments: %d went to the phone, %d came from it.', [FSending.FilesSent, FSending.FilesGot]));
+    if FSending.FilesProblem <> '' then
+      Diag('Phone: the files did not go: ' + FSending.FilesProblem);
     case FSending.Outcome of
       // another call follows, and that one brings the two together
       deChanges: FFromPhone := FSending.Theirs;
@@ -1983,6 +1988,33 @@ begin
       SendSoon(SyncMinutes * 60000);
   end;
   StopSending;
+end;
+
+// Each file once, also those of entries in the trash, which can come back.
+function TfrmMain.AttachmentFiles: TAttachmentFiles;
+var
+  E: TVaultEntry;
+  A: TAttachment;
+  F: TAttachmentFile;
+  Seen: TStringList;
+begin
+  Result := nil;
+  Seen := TStringList.Create;
+  try
+    Seen.Sorted := True;
+    for E in FVault.Entries do
+      for A in E.Attachments do
+        if Seen.IndexOf(A.ID) < 0 then
+        begin
+          Seen.Add(A.ID);
+          F.ID := A.ID;
+          F.Key := HexToBytes(A.Key);
+          F.Sha256 := HexToBytes(A.Sha256);
+          Insert(F, Result, Length(Result));
+        end;
+  finally
+    Seen.Free;
+  end;
 end;
 
 function TfrmMain.PhoneFile: string;

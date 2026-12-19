@@ -91,8 +91,10 @@ Keep a copy of important passwords elsewhere too.
   turned off too. Changes from both sides are merged value by value: a new
   password from the phone and a new note
   from the computer both stay. When the same value was changed on both, the
-  later one wins and the other goes to the history. Attachments stay on the
-  computer they were added on.
+  later one wins and the other goes to the history. Attached files go along
+  both ways, each still sealed with its own key. On the phone, pictures and
+  text open inside Agneta; another kind of file opens in an app you choose,
+  after a word that this app can read it.
 - **Several computers, one phone**: each computer has its own connection to the
   phone, and the phone carries the vault from one to the next. It never goes
   over the Internet. On a new computer, start Agneta and choose "Copy my
@@ -271,7 +273,7 @@ check them before you choose. ✓ yes, ◐ partly or on some plans,
 | Fills logins on the phone | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | One-time codes (TOTP) | ✓ | ◐ | ✓ | ◐ | ✓ | ✓ | ✓ | ✓ |
 | Passkeys | ◐ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Notes and attachments | ◐ | ✓ | ✓ | ✓ | ✓ | ◐ | ✓ | ✓ |
+| Notes and attachments | ✓ | ✓ | ✓ | ✓ | ✓ | ◐ | ✓ | ✓ |
 | Weak and reused passwords found | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Leaked logins checked | ◐ | ✓ | ✓ | ◐ | ◐ | ✓ | ✓ | ✓ |
 | Earlier passwords and trash | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |

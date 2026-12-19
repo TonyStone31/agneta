@@ -125,6 +125,7 @@ class ListenService : Service() {
                     'H' -> hold(wire, first, input)
                     'V' -> takeDelivery(wire, first, Delivery.VERSION) { receiveVault(wire, first, socket, it) }.also { lastWords(wire, socket) }
                     'A' -> takeDelivery(wire, first, Delivery.APP_VERSION) { receiveApp(wire, first, socket, it) }.also { lastWords(wire, socket) }
+                    'F' -> takeDelivery(wire, first, Delivery.FILES_VERSION) { swapFiles(wire, first, socket, it) }.also { lastWords(wire, socket) }
                 }
             }
         } catch (e: Exception) {
@@ -200,7 +201,7 @@ class ListenService : Service() {
     private fun takeDelivery(wire: Wire, first: ByteArray, version: Int, receive: (Store.Computer) -> Unit) {
         val computer = computerOf(wire, UnlockRequest.idOf(first, version)) ?: return
         if (!delivering.tryLock(TURN_SECONDS, TimeUnit.SECONDS)) return
-        Talks.doing = if (version == Delivery.APP_VERSION) "Getting the app from ${computer.name}" else "Syncing with ${computer.name}"
+        Talks.doing = if (first[0] == 'A'.code.toByte()) "Getting the app from ${computer.name}" else "Syncing with ${computer.name}"
         Talks.changed()
         try {
             receive(computer)
@@ -275,6 +276,26 @@ class ListenService : Service() {
             // the ones that are near get it right away
             Talks.tellAll("changed", computer.mark)
             Talks.main.post { Talks.vaultArrived?.invoke() }
+        } finally {
+            Talks.main.removeCallbacks(limit)
+        }
+    }
+
+    /** The files of attachments: the computer brings what is missing here and takes what it lacks. */
+    private fun swapFiles(wire: Wire, first: ByteArray, socket: Closeable, computer: Store.Computer) {
+        val delivery = Delivery(wire, first, computer.channelKey)
+        val limit = Runnable { runCatching { socket.close() } }
+        Talks.main.postDelayed(limit, DELIVERY_SECONDS * 1000)
+        try {
+            delivery.answerFiles(if (Vault.isWanted(this)) Vault.fileIds(this) else emptyList())
+            val list = delivery.receiveFileList()
+            repeat(list.coming) { n ->
+                val (id, data) = delivery.receivePart(n)
+                if (Vault.isWanted(this)) Vault.keepFile(this, id, data)
+            }
+            list.wanted.forEachIndexed { n, id -> delivery.sendPart(n, id, Vault.fileData(this, id)) }
+            if (Vault.isWanted(this)) Vault.dropOldFiles(this, list.named)
+            delivery.confirmStored()
         } finally {
             Talks.main.removeCallbacks(limit)
         }

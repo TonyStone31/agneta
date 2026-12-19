@@ -34,7 +34,8 @@ abstract class OpenActivity : Activity() {
     private var finger: CancellationSignal? = null
     private var asked = false
     private val arrived: () -> Unit = ::refresh
-    private val whenLocked: () -> Unit = { locked() }
+    // a file opened with another app goes too
+    private val whenLocked: () -> Unit = { CopyProvider.dropOpened(this); locked() }
     private var isStarted = false
     private var isOld = false
     /** The PIN, empty for none, while the screen waits for a security key. */
@@ -81,6 +82,8 @@ abstract class OpenActivity : Activity() {
         super.onStart()
         Talks.onScreen++
         isStarted = true
+        // the copy of a file another app read is not needed after that
+        CopyProvider.dropOpened(this)
         Vault.cameBack()
         if (!Vault.exists(this)) return noVault()
         Talks.vaultArrived = arrived

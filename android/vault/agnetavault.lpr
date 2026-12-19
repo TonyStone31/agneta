@@ -217,6 +217,52 @@ uses
     end;
   end;
 
+  // The file of an attachment, sealed as on the computer with a key of its own.
+  function SealFile(Env: PJNIEnv; This: jobject; AData, AKey, AnID: jbyteArray): jbyteArray; cdecl;
+  var
+    Data, Key: TBytes;
+  begin
+    Result := nil;
+    Data := nil;
+    Key := nil;
+    try
+      try
+        Data := FromJava(Env, AData);
+        Key := FromJava(Env, AKey);
+        Result := ToJava(Env, SealBlob(Data, Key, BytesToText(FromJava(Env, AnID))));
+      finally
+        Wipe(Data);
+        Wipe(Key);
+      end;
+    except
+      on E: Exception do
+        Fail(Env, E);
+    end;
+  end;
+
+  // What is in it; raises when it is damaged or another one.
+  function OpenFile(Env: PJNIEnv; This: jobject; ABlob, AKey, AnID: jbyteArray): jbyteArray; cdecl;
+  var
+    Plain, Key: TBytes;
+  begin
+    Result := nil;
+    Plain := nil;
+    Key := nil;
+    try
+      try
+        Key := FromJava(Env, AKey);
+        Plain := OpenBlob(FromJava(Env, ABlob), Key, BytesToText(FromJava(Env, AnID)));
+        Result := ToJava(Env, Plain);
+      finally
+        Wipe(Plain);
+        Wipe(Key);
+      end;
+    except
+      on E: Exception do
+        Fail(Env, E);
+    end;
+  end;
+
   // The vault in a file that is opened with the key. WipeKey comes before Free.
   function VaultIn(const Data, Key: TBytes): TVault;
   var
@@ -918,6 +964,8 @@ type
   end;
 
 exports
+  SealFile Name 'Java_us_tonystone_agneta_Vault_sealFile',
+  OpenFile Name 'Java_us_tonystone_agneta_Vault_openFile',
   Audit Name 'Java_us_tonystone_agneta_Vault_audit',
   ScanCodes Name 'Java_us_tonystone_agneta_Vault_scanCodes',
   ExportFacts Name 'Java_us_tonystone_agneta_Vault_exportFacts',

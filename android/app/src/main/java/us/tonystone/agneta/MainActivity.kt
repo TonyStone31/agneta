@@ -55,6 +55,7 @@ class MainActivity : OpenActivity() {
     private var codes: CodesPage? = null
     private var maker: MakerPage? = null
     private val importer by lazy { Importer(this, ::ask) { update() } }
+    private val files by lazy { AttachedFiles(this, ::ask, ::change) { update() }.apply { entryId = { at.shown?.id } } }
     private var heart: ImageButton? = null
     private var editor: EditPage? = null
     private val keyboard by lazy { Keyboard(this, ::ask) }
@@ -122,6 +123,7 @@ class MainActivity : OpenActivity() {
         when {
             copies.answered(code, result, data) || importer.answered(code, result == RESULT_OK, data) -> Unit
             code == SCAN_PICTURE -> data?.data?.takeIf { result == RESULT_OK }?.let(::scanPicture)
+            code == AttachedFiles.CODE -> files.chosen(result == RESULT_OK, data?.data)
             else -> keyboard.discoverableAnswered(code, result)
         }
     }
@@ -534,7 +536,7 @@ class MainActivity : OpenActivity() {
         heart = pieces.icon(R.drawable.ui_favorite, "Add to the favorites") { turnFavorite() }.also(top::addView)
         showHeart(entry)
         top.addView(pieces.icon(R.drawable.ic_edit, "Edit") { at.shown?.let { edit(Draft(it, it.kind)) } })
-        page = EntryPage(pieces, entry, ::copy, keyboard::type, ::browse, { askToTrash(entry) }) { key ->
+        page = EntryPage(pieces, entry, ::copy, keyboard::type, ::browse, { askToTrash(entry) }, files) { key ->
             change(JSONObject().put("id", entry.id).put("dropprogram", key)) { update() }
         }.also {
             root.addView(it.view, LinearLayout.LayoutParams(MATCH, 0, 1f))

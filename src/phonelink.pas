@@ -60,6 +60,19 @@ unit PhoneLink;
 //   D sealed(size(4) SHA-256(32)), then sealed pieces of the file  ->
 //   k sealed("stored"), or k sealed("refused")         <-
 
+// The files of attachments, once both have the same vault. Each one is sealed
+// with its own key from the vault already; this call only carries them.
+//   F 1 ID(16) point(65) nonce(16) HMAC(32)  ->
+//   f point(65) sealed(IDs(16 each) of the files it has)   <-
+//   L sealed(how many come(4), how many are wanted(4), the wanted IDs,
+//            then the IDs of all files the vault names)  ->
+//   for each that comes: D sealed(size(4) SHA-256(32) ID(16)), then sealed pieces  ->
+//   for each wanted:     D sealed(size(4) SHA-256(32) ID(16)), then sealed pieces  <-
+//                        (size 0 when the phone no longer has it)
+//   k sealed("stored")                                 <-
+// Each D and piece is bound to the number of its file and its place. The
+// phone keeps a file the vault no longer names until no backup can.
+
 interface
 
 uses
@@ -128,6 +141,18 @@ type
 function SendApp(Stream: TStream; const Phone: TPhone; const App: TBytes; const Version: string; Progress: TSendProgress; out AppVersion: string): boolean;
 
 type
+  TAttachmentFile = record
+    ID: string;      // 32 hex digits, as in the vault
+    Key, Sha256: TBytes;
+  end;
+  TAttachmentFiles = array of TAttachmentFile;
+
+// Gives the phone the files of attachments it lacks, and takes those this
+// computer lacks into Dir. Files are the ones the vault names. Raises EPhone
+// for an app from before 0.7.26, which hangs up.
+procedure SyncFiles(Stream: TStream; const Phone: TPhone; const Files: TAttachmentFiles; const Dir: string; out Sent, Got: integer);
+
+type
 
   { TPhoneLine }
 
@@ -166,11 +191,14 @@ const
   VaultText = 'Agneta vault 1';
   AppText = 'Agneta app 1';
   HoldText = 'Agneta hold 1';
+  FilesText = 'Agneta files 1';
   Changed = 'The phone''s answer was changed on the way.';
   PieceSize = 16384;
   // the first version of the app that reads the vaults of now
   FirstApp = '0.7.9';
   MostBytes = 64 * 1024 * 1024;
+  // the largest attachment, sealed
+  MostFileBytes = 101 * 1024 * 1024;
 
 function Sha256(const Data: TBytes): TBytes;
 begin
@@ -349,6 +377,8 @@ type
     procedure SendFile(const Data: TBytes; Progress: TSendProgress = nil);
     function ReceiveFile: TBytes;
     function Confirmed: boolean;
+    procedure SendPart(Number: longword; const ID, Data: TBytes);
+    function ReceivePart(Number: longword; const ID: TBytes): TBytes;
   end;
 
 constructor TDeliveryLink.Create(AStream: TStream; const Phone: TPhone; Kind: char; Version: byte; const Text: string);
@@ -434,6 +464,139 @@ end;
 function TDeliveryLink.Confirmed: boolean;
 begin
   Result := BytesToText(OpenWith(FFromPhone, ReceiveLetter(FStream, 'k'), FTranscript, Changed)) = 'stored';
+end;
+
+function PartText(const Transcript: TBytes; const What: string; Number: longword): TBytes;
+begin
+  Result := Concat(Transcript, BytesOf(What), TPack.UInt32_To_BE(Number));
+end;
+
+procedure TDeliveryLink.SendPart(Number: longword; const ID, Data: TBytes);
+var
+  Offset: integer;
+  Text: TBytes;
+begin
+  Send(FStream, Concat(BytesOf('D'), SealWith(FFromComputer, Concat(TPack.UInt32_To_BE(Length(Data)), Sha256(Data), ID), PartText(FTranscript, 'file', Number))));
+  Text := PartText(FTranscript, 'part', Number);
+  Offset := 0;
+  while Offset < Length(Data) do
+  begin
+    Send(FStream, SealWith(FFromComputer, Copy(Data, Offset, PieceSize), Concat(Text, TPack.UInt32_To_BE(Offset))));
+    Inc(Offset, PieceSize);
+  end;
+end;
+
+// Empty when the phone no longer has it.
+function TDeliveryLink.ReceivePart(Number: longword; const ID: TBytes): TBytes;
+var
+  Head, Piece, Text: TBytes;
+  Size: int64;
+  Offset: integer;
+begin
+  Head := OpenWith(FFromPhone, ReceiveLetter(FStream, 'D'), PartText(FTranscript, 'file', Number), Changed);
+  if (Length(Head) <> 4 + HashSize + IDSize) or not SameBytes(Copy(Head, 4 + HashSize, IDSize), ID) then
+    raise EPhone.Create('The phone sent something unexpected.');
+  Size := TPack.BE_To_UInt32(Head);
+  if Size > MostFileBytes then
+    raise EPhone.Create('A file on the phone is too big.');
+  Result := nil;
+  SetLength(Result, Size);
+  Text := PartText(FTranscript, 'part', Number);
+  Offset := 0;
+  while Offset < Size do
+  begin
+    Piece := OpenWith(FFromPhone, Receive(FStream, High(word)), Concat(Text, TPack.UInt32_To_BE(Offset)), Changed);
+    if (Length(Piece) = 0) or (Length(Piece) > Size - Offset) then
+      raise EPhone.Create('The phone sent something unexpected.');
+    Move(Piece[0], Result[Offset], Length(Piece));
+    Inc(Offset, Length(Piece));
+  end;
+  if (Size > 0) and not SameBytes(Sha256(Result), Copy(Head, 4, HashSize)) then
+    raise EPhone.Create(Changed);
+end;
+
+procedure SyncFiles(Stream: TStream; const Phone: TPhone; const Files: TAttachmentFiles; const Dir: string; out Sent, Got: integer);
+var
+  Link: TDeliveryLink;
+  Theirs: TStringList;
+  ToSend, Wanted: TAttachmentFiles;
+  F: TAttachmentFile;
+  List, Data, Plain: TBytes;
+  I: integer;
+  Number: longword;
+
+  function FileOf(const ID: string): string;
+  begin
+    Result := Dir + ID + '.attachment';
+  end;
+
+begin
+  Sent := 0;
+  Got := 0;
+  ToSend := nil;
+  Wanted := nil;
+  Plain := nil;
+  Theirs := TStringList.Create;
+  Theirs.Sorted := True;
+  Link := TDeliveryLink.Create(Stream, Phone, 'F', 1, FilesText);
+  try
+    if Length(Link.FAnswer) mod IDSize <> 0 then
+      raise EPhone.Create('The phone sent something unexpected.');
+    for I := 0 to Length(Link.FAnswer) div IDSize - 1 do
+      Theirs.Add(BytesToHex(Copy(Link.FAnswer, I * IDSize, IDSize)));
+    for F in Files do
+      if FileExists(FileOf(F.ID)) then
+      begin
+        if Theirs.IndexOf(F.ID) < 0 then
+          Insert(F, ToSend, Length(ToSend));
+      end
+      else if Theirs.IndexOf(F.ID) >= 0 then
+        Insert(F, Wanted, Length(Wanted));
+    List := Concat(TPack.UInt32_To_BE(Length(ToSend)), TPack.UInt32_To_BE(Length(Wanted)));
+    for F in Wanted do
+      List := Concat(List, HexToBytes(F.ID));
+    for F in Files do
+      List := Concat(List, HexToBytes(F.ID));
+    Send(Stream, Concat(BytesOf('L'), SealWith(Link.FFromComputer, List, Concat(Link.FTranscript, BytesOf('list')))));
+    Number := 0;
+    for F in ToSend do
+    begin
+      Link.SendPart(Number, HexToBytes(F.ID), ReadFileBytes(FileOf(F.ID), MostFileBytes));
+      Inc(Number);
+      Inc(Sent);
+    end;
+    Number := 0;
+    for F in Wanted do
+    begin
+      Data := Link.ReceivePart(Number, HexToBytes(F.ID));
+      Inc(Number);
+      if Data = nil then
+        Continue;
+      // only a file that opens with its key from the vault is kept
+      try
+        Plain := OpenBlob(Data, F.Key, F.ID);
+        if SameBytes(Sha256(Plain), F.Sha256) then
+        begin
+          ForceDirectories(Dir);
+          WriteFileSafely(FileOf(F.ID), Data);
+          Inc(Got);
+        end
+        else
+          Diag('Phone: a file from the phone did not match the vault.');
+      except
+        on EVaultError do
+          Diag('Phone: a file from the phone did not open.');
+      end;
+      if Plain <> nil then
+        FillChar(Plain[0], Length(Plain), 0);
+      Plain := nil;
+    end;
+    if not Link.Confirmed then
+      raise EPhone.Create('The phone did not store the files.');
+  finally
+    Link.Free;
+    Theirs.Free;
+  end;
 end;
 
 function SendVault(Stream: TStream; const Phone: TPhone; const Vault, Merged: TBytes; out Theirs: TBytes; out AppVersion: string; out AsksApp: boolean): TDelivery;
