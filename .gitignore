@@ -29,4 +29,5 @@ backup/
 /tools/
 /tests/
 /TODO*.md
+/IDEA-*.md
 *SPEC*.md
