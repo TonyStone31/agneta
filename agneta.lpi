@@ -87,7 +87,7 @@
     <VersionInfo>
       <UseVersionInfo Value="True"/>
       <MinorVersionNr Value="7"/>
-      <RevisionNr Value="24"/>
+      <RevisionNr Value="25"/>
       <AutoIncrementBuild Value="True"/>
       <BuildNr Value="10"/>
     </VersionInfo>

@@ -1,3 +1,8 @@
+0.7.25
+The phone opens the vault with your security key held to its back (NFC), with the same key and PIN as on the computer.
+The PIN of the security key is asked for in a window of its own, over Agneta's; a new PIN is typed twice.
+The LastPass import brings bank cards and addresses in as bank cards and people right away. Cards are called bank cards now.
+The settings are written safely, so pulling the USB stick out cannot empty them, and a damaged settings file no longer stops Agneta.
 0.7.24
 A security key such as a YubiKey can open the vault: Settings, Security keys. Add a second key as a spare. On Linux for now.
 The PIN of the security key can be changed there too; the vault opens with the new PIN as before.
