@@ -280,7 +280,7 @@ begin
   Delete(Result, 0, 1);
 end;
 
-{$IFDEF LINUX}
+{$IF DEFINED(LINUX) AND NOT DEFINED(ANDROID)}
 {$I fidokeyslinux.inc}
 {$ELSE}
 

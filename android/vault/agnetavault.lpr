@@ -22,7 +22,10 @@ uses
   CoreProcs,
   QuantumKeys,
   SiteMatch,
-  Passkeys;
+  Passkeys,
+  FidoKeys,
+  FidoNfc,
+  KeyVault;
 
   function FromJava(Env: PJNIEnv; A: jbyteArray): TBytes;
   begin
@@ -797,6 +800,123 @@ uses
     end;
   end;
 
+type
+  // The security key held to the phone, reached through KeyCard.exchange in
+  // Kotlin, which sends one APDU over NFC.
+  TJavaCard = class
+  public
+    Env: PJNIEnv;
+    Card: jobject;
+    Method: jmethodID;
+    function Exchange(const Apdu: TBytes): TBytes;
+  end;
+
+  function TJavaCard.Exchange(const Apdu: TBytes): TBytes;
+  var
+    Arg: jvalue;
+    Sent: jbyteArray;
+    Answer: jobject;
+  begin
+    Sent := ToJava(Env, Apdu);
+    Arg.l := Sent;
+    Answer := Env^^.CallObjectMethodA(Env, Card, Method, @Arg);
+    Env^^.DeleteLocalRef(Env, Sent);
+    if Env^^.ExceptionCheck(Env) <> JNI_FALSE then
+    begin
+      Env^^.ExceptionClear(Env);
+      Answer := nil;
+    end;
+    if Answer = nil then
+      raise EFidoKey.Create('The key went away too soon. Hold it to the phone again, and keep it still until the vault opens.');
+    Result := FromJava(Env, Answer);
+    Env^^.DeleteLocalRef(Env, Answer);
+  end;
+
+  // How many security keys open the vault, times 2, plus 1 when one of them
+  // wants its PIN.
+  function SecurityKeys(Env: PJNIEnv; This: jobject; AFile: jbyteArray): jint; cdecl;
+  var
+    Lock: TVaultLock;
+  begin
+    Result := 0;
+    try
+      Lock := ReadLock(FromJava(Env, AFile));
+      Result := SecurityKeyCount(Lock) * 2 + Ord(AnyKeyWantsPin(Lock));
+    except
+      on E: Exception do
+        Fail(Env, E);
+    end;
+  end;
+
+  // The key to the entries, from a security key held to the phone. Pin is
+  // empty for a key without one.
+  function KeyWithSecurityKey(Env: PJNIEnv; This: jobject; AFile, APin: jbyteArray; ACard: jobject): jbyteArray; cdecl;
+  var
+    Lock: TVaultLock;
+    Card: TJavaCard;
+    Line: TNfcLine;
+    PinBytes, Secret: TBytes;
+    Pin, Words: string;
+    Index, Tries: integer;
+  begin
+    Result := nil;
+    Lock := Default(TVaultLock);
+    Secret := nil;
+    PinBytes := nil;
+    Card := TJavaCard.Create;
+    Line := TNfcLine.Create(@Card.Exchange);
+    try
+      try
+        Card.Env := Env;
+        Card.Card := ACard;
+        Card.Method := Env^^.GetMethodID(Env, Env^^.GetObjectClass(Env, ACard), 'exchange', '([B)[B');
+        if Card.Method = nil then
+          raise EVaultError.Create('The phone app cannot reach the key.');
+        Lock := ReadLock(FromJava(Env, AFile));
+        PinBytes := FromJava(Env, APin);
+        Pin := BytesToText(PinBytes);
+        try
+          Index := FindVaultKey(Lock, Line, Pin, Secret);
+        except
+          on E: EFidoKey do
+          begin
+            Words := E.Message;
+            case E.Status of
+              FidoWrongPin:
+              begin
+                Words := 'That is not the PIN of this security key.';
+                try
+                  Tries := PinTriesLeft(Line);
+                  if Tries <= 3 then
+                    Words := Words + Format(' It has %d tries left; after that it locks for good.', [Tries]);
+                except
+                  on Exception do ;
+                end;
+                raise EVaultLocked.Create(Words);
+              end;
+              $34: Words := 'The PIN was wrong three times in a row. Take the key away, hold it to the phone again and try once more.';
+            end;
+            raise EVaultError.Create(Words);
+          end;
+        end;
+        if Index < 0 then
+          raise EVaultLocked.Create('This security key does not open this vault.');
+        UnlockWithKey(Lock, Index, Secret);
+        Result := ToJava(Env, Lock.DataKey);
+      finally
+        Wipe(Secret);
+        Wipe(PinBytes);
+        Pin := '';
+        Wipe(Lock.DataKey);
+        Line.Free;
+        Card.Free;
+      end;
+    except
+      on E: Exception do
+        Fail(Env, E);
+    end;
+  end;
+
 exports
   Audit Name 'Java_us_tonystone_agneta_Vault_audit',
   ScanCodes Name 'Java_us_tonystone_agneta_Vault_scanCodes',
@@ -823,6 +943,8 @@ exports
   Code Name 'Java_us_tonystone_agneta_Vault_code',
   PasskeyNew Name 'Java_us_tonystone_agneta_Vault_passkeyNew',
   PasskeySign Name 'Java_us_tonystone_agneta_Vault_passkeySign',
-  PasskeyFits Name 'Java_us_tonystone_agneta_Vault_passkeyFits';
+  PasskeyFits Name 'Java_us_tonystone_agneta_Vault_passkeyFits',
+  SecurityKeys Name 'Java_us_tonystone_agneta_Vault_securityKeys',
+  KeyWithSecurityKey Name 'Java_us_tonystone_agneta_Vault_keyWithSecurityKey';
 
 end.

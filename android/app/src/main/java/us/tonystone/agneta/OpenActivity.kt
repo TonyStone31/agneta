@@ -3,6 +3,10 @@ package us.tonystone.agneta
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.nfc.NfcAdapter
+import android.nfc.Tag
+import android.nfc.tech.IsoDep
+import android.provider.Settings
 import android.graphics.Typeface
 import android.os.Bundle
 import android.os.CancellationSignal
@@ -33,6 +37,9 @@ abstract class OpenActivity : Activity() {
     private val whenLocked: () -> Unit = { locked() }
     private var isStarted = false
     private var isOld = false
+    /** The PIN, empty for none, while the screen waits for a security key. */
+    private var keyPin: String? = null
+    private val nfc: NfcAdapter? by lazy { NfcAdapter.getDefaultAdapter(this) }
     /** One that is out of sight waits until it is back. */
     private val whenOpened: () -> Unit = { if (isStarted) show() else isOld = true }
 
@@ -46,6 +53,7 @@ abstract class OpenActivity : Activity() {
     protected open fun cameBack() = Unit
 
     protected open fun locked() {
+        stopKey()
         finger?.cancel()
         busy = false
         dialog?.dismiss()
@@ -87,6 +95,15 @@ abstract class OpenActivity : Activity() {
     override fun onResume() {
         super.onResume()
         if (!isFinishing && Vault.entries == null && !asked && Talks.ask == null && store.opens(Vault.sealed(this)) != null) unlockWithFinger()
+    }
+
+    override fun onPause() {
+        // the phone reads keys only for a screen in front
+        if (keyPin != null) {
+            stopKey()
+            if (Vault.entries == null && !busy) showLocked("")
+        }
+        super.onPause()
     }
 
     override fun onStop() {
@@ -135,8 +152,16 @@ abstract class OpenActivity : Activity() {
             screen.text(busyText)
             return
         }
+        if (keyPin != null) {
+            screen.text("Hold your security key flat against the back of the phone, and keep it still until the vault opens. " +
+                "Where the phone reads it differs from phone to phone; move it around slowly.")
+            screen.button("Cancel") { stopKey(); showLocked("") }
+            return
+        }
         screen.text(if (problem != "") problem else "The vault is locked.")
         if (store.opens(Vault.sealed(this)) != null) screen.button("Unlock with your fingerprint or face") { unlockWithFinger() }
+        val keys = if (nfc != null) Vault.securityKeys(this) else null
+        if (keys != null) screen.button("Unlock with your security key") { startKey(keys.second) }
         val password = EditText(this).apply {
             hint = "Master password"
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
@@ -193,6 +218,66 @@ abstract class OpenActivity : Activity() {
                 }
             }
         }
+    }
+
+    // a security key held to the phone
+
+    private fun startKey(wantsPin: Boolean) {
+        if (busy) return
+        if (nfc?.isEnabled != true) {
+            ask(AlertDialog.Builder(this).setTitle("NFC is off").setMessage("The phone reads the security key with NFC. Turn it on in Android's settings, then try again.")
+                .setPositiveButton("Settings") { _, _ -> startActivity(Intent(Settings.ACTION_NFC_SETTINGS)) }
+                .setNegativeButton("Cancel", null))
+            return
+        }
+        if (!wantsPin) return waitForKey("")
+        val box = EditText(this).apply {
+            hint = "PIN of the security key"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            typeface = Typeface.DEFAULT
+            imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+        }
+        val frame = LinearLayout(this).apply { setPadding(dp(20), dp(8), dp(20), 0); addView(box, LinearLayout.LayoutParams(MATCH, WRAP)) }
+        ask(AlertDialog.Builder(this).setTitle("Security key").setMessage("The PIN you chose for the key itself, not the master password.").setView(frame)
+            .setPositiveButton("Next") { _, _ -> box.text.toString().let { if (it != "") waitForKey(it) } }
+            .setNegativeButton("Cancel", null))
+        box.post {
+            box.requestFocus()
+            box.windowInsetsController?.show(WindowInsets.Type.ime())
+        }
+    }
+
+    private fun waitForKey(pin: String) {
+        hideKeyboard()
+        keyPin = pin
+        showLocked("")
+        nfc?.enableReaderMode(this, ::keyArrived, NfcAdapter.FLAG_READER_NFC_A or NfcAdapter.FLAG_READER_NFC_B or NfcAdapter.FLAG_READER_SKIP_NDEF_CHECK, null)
+    }
+
+    /** On a thread of NFC's. */
+    private fun keyArrived(tag: Tag) {
+        val card = IsoDep.get(tag) ?: return
+        runOnUiThread {
+            val pin = keyPin ?: return@runOnUiThread
+            keyPin = null
+            open("", "Talking to the security key. Keep it still...") { data ->
+                try {
+                    card.connect()
+                    card.timeout = 10_000
+                    Vault.readWithSecurityKey(data, pin, KeyCard(card))
+                } finally {
+                    runCatching { card.close() }
+                    runOnUiThread { runCatching { nfc?.disableReaderMode(this) } }
+                }
+            }
+        }
+    }
+
+    private fun stopKey() {
+        if (keyPin == null) return
+        keyPin = null
+        runCatching { nfc?.disableReaderMode(this) }
     }
 
     private fun open(wrong: String, doing: String, read: (ByteArray) -> Vault.Opened) {

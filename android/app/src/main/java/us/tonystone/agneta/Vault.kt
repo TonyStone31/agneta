@@ -128,6 +128,8 @@ object Vault {
     private external fun passkeyNew(site: ByteArray, user: ByteArray, algorithms: ByteArray, verified: Boolean): ByteArray
     private external fun passkeySign(line: ByteArray, hash: ByteArray, verified: Boolean): ByteArray
     private external fun passkeyFits(site: ByteArray, host: ByteArray): Int
+    private external fun securityKeys(file: ByteArray): Int
+    private external fun keyWithSecurityKey(file: ByteArray, pin: ByteArray, card: KeyCard): ByteArray
 
     /** See passkeys.pas. The line for the entry, then the credential ID, authenticator data, attestation object, public key and algorithm. */
     @Synchronized fun newPasskey(site: String, user: ByteArray, algorithms: List<Int>, verified: Boolean) =
@@ -477,6 +479,17 @@ object Vault {
 
     @Synchronized
     fun readWithPassword(data: ByteArray, password: String): Opened = readWithKey(data, password.inBytes { keyWithPassword(data, it) })
+
+    /** With a security key held to the phone; pin is empty for a key without one. */
+    @Synchronized
+    fun readWithSecurityKey(data: ByteArray, pin: String, card: KeyCard): Opened = readWithKey(data, pin.inBytes { keyWithSecurityKey(data, it, card) })
+
+    /** How many security keys open the vault here, and whether one wants its PIN; null for none. */
+    fun securityKeys(context: Context): Pair<Int, Boolean>? {
+        val data = sealed(context) ?: return null
+        val facts = runCatching { synchronized(this) { securityKeys(data) } }.getOrDefault(0)
+        return if (facts < 2) null else (facts / 2) to (facts and 1 == 1)
+    }
 
     /**
      * Changes one entry and saves the file; the computer fetches it later. The

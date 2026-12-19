@@ -270,7 +270,7 @@ check them before you choose. ✓ yes, ◐ partly or on some plans,
 | Fills logins in the browser | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Fills logins on the phone | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | One-time codes (TOTP) | ✓ | ◐ | ✓ | ◐ | ✓ | ✓ | ✓ | ✓ |
-| Passkeys | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Passkeys | ◐ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Notes and attachments | ◐ | ✓ | ✓ | ✓ | ✓ | ◐ | ✓ | ✓ |
 | Weak and reused passwords found | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Leaked logins checked | ◐ | ✓ | ✓ | ◐ | ◐ | ✓ | ✓ | ✓ |
@@ -279,7 +279,7 @@ check them before you choose. ✓ yes, ◐ partly or on some plans,
 | Phone unlocks the computer | ✓ | ✗ | ✗ | ◐ | ✗ | ✗ | ✗ | ✗ |
 | Locks when the phone walks away | ✓ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
 | Phone types into any computer as a keyboard | ✓ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
-| Hardware key (YubiKey) | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ |
+| Hardware key (YubiKey) | ◐ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ |
 | Sharing and emergency access | ✗ | ✓ | ✓ | ✓ | ◐ | ✓ | ◐ | ◐ |
 | Bank cards and addresses filled in | ✗ | ✓ | ✓ | ✓ | ◐ | ✓ | ✓ | ✓ |
 | Imports from other managers | ◐ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -287,8 +287,9 @@ check them before you choose. ✓ yes, ◐ partly or on some plans,
 
 Agneta fills logins without a browser extension, on Linux, Windows and macOS. Its import is
 from LastPass and is checked field by field against the export. Attachments
-stay on the computer they were added on for now. Passkeys and a hardware key
-are planned. Bank cards and addresses can be stored and copied, not filled in yet.
+stay on the computer they were added on for now. The phone app keeps passkeys.
+A security key such as a YubiKey opens the vault on Linux, and on the phone when
+it is held to it (NFC); Windows and macOS come later. Bank cards and addresses can be stored and copied, not filled in yet.
 
 ### How the vault is locked
 
