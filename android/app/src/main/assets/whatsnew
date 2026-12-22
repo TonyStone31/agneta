@@ -1,3 +1,17 @@
+0.7.30
+Several phones can unlock the same computer and sync the same vault. Connect another one in the Phone window; the phones connected before stay.
+The list at a login box holds still on pages that keep moving the focus, so it can be clicked.
+0.7.29
+Many files go to the phone without being cut off, and the status line counts them as they go.
+0.7.28
+On the phone, an entry shows its fields in groups: sign-in, website, notes and files. A long website address stays on one line; tap it to see all of it.
+0.7.27
+Attached files go between the computer and the phone with the sync, both ways.
+The files of an entry open in a view of their own, on the computer and the phone: pictures, moving ones too, Markdown and text show there, and every file can be saved or opened with another app.
+Share a photo or document from another app to Agneta: after unlocking, it goes into a new entry or one you tap, as it is.
+On the computer, "Add to Agneta Vault" in the file manager's menu puts a file into the vault and then offers to delete the original. Turn it on in the settings.
+Agneta types a little slower, so no key gets lost on the way.
+On the computer, a window you typed a login into with the assistant gets that login offered by itself the next time it comes up.
 0.7.25
 The phone opens the vault with your security key held to its back (NFC), with the same key and PIN as on the computer.
 The PIN of the security key is asked for in a window of its own, over Agneta's; a new PIN is typed twice.
