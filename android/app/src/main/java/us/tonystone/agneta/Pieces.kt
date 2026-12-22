@@ -31,6 +31,19 @@ class Pieces(val activity: Activity) {
     /** Sets a part off from the rest of the page. */
     fun panel() = GradientDrawable().apply { setColor(Color.argb(28, 128, 128, 128)); cornerRadius = dp(12).toFloat() }
 
+    /** A group of related fields or actions. */
+    fun card(heading: String) = LinearLayout(activity).apply {
+        orientation = LinearLayout.VERTICAL
+        background = panel()
+        setPadding(dp(8), dp(8), dp(8), dp(8))
+        addView(label(heading, 13f, faint).apply {
+            isAccessibilityHeading = true
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setPadding(0, 0, 0, dp(4))
+        }, LinearLayout.LayoutParams(MATCH, WRAP))
+        layoutParams = LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(12) }
+    }
+
     private fun themeColor(attribute: Int): ColorStateList =
         activity.obtainStyledAttributes(intArrayOf(attribute)).let { a -> a.getColorStateList(0)!!.also { a.recycle() } }
 

@@ -49,6 +49,9 @@ implementation
 uses
   LCLType, LazUTF8, HIDMouseAndKeyInput, WindowManager{$IFDEF DARWIN}, BrowserPopup{$ENDIF};
 
+const
+  TypingGap = 25;  // ms between two characters
+
 function WindowNow: TWindowHandle;
 begin
   Result := 0;
@@ -63,7 +66,9 @@ begin
     Exit;
   FWindow := Window;
   KeyInput.OnBeforeChar := @BeforeChar;
-  KeyInput.PressString(Text);
+  // a touch slower than at once: an input method such as IBus can lose or
+  // swap keys that come too fast, and a long password is still quickly done
+  KeyInput.PressString(Text, TypingGap);
 end;
 
 // The rest of a password does not go into a window that came up meanwhile, nor

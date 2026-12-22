@@ -18,6 +18,7 @@ object frmLoginPopup: TfrmLoginPopup
     Top = 0
     Width = 320
     Align = alClient
+    OnMouseDown = pbRowsMouseDown
     OnMouseLeave = pbRowsMouseLeave
     OnMouseMove = pbRowsMouseMove
     OnMouseUp = pbRowsMouseUp

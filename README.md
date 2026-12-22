@@ -18,6 +18,10 @@ Keep a copy of important passwords elsewhere too.
   one-time codes (TOTP), bank cards with their security code, and people
   with name, address, phone and email. Each entry keeps its earlier values, and a deleted
   one stays in the trash for 30 days, to be restored or removed for good.
+  With "Add to Agneta Vault" in the file manager's menu (Linux and Windows,
+  turned on in the settings), a file goes into a new entry or one you open.
+  Once it reads back from the vault the same, byte for byte, Agneta offers to
+  delete the original. That is a plain delete, not a shredding.
   Agneta locks when the screen locks, the
   computer sleeps or another user takes over (Linux), and after a time you
   set; that time is off at first. It takes a copied password off the
@@ -94,7 +98,13 @@ Keep a copy of important passwords elsewhere too.
   later one wins and the other goes to the history. Attached files go along
   both ways, each still sealed with its own key. On the phone, pictures and
   text open inside Agneta; another kind of file opens in an app you choose,
-  after a word that this app can read it.
+  after a word that this app can read it. A photo or document shared to
+  Agneta from another app goes into a new entry or one you tap, as it is,
+  after the vault is unlocked; the original stays where it was.
+- **Several phones**: a computer can know more than one phone. Each unlocks it
+  and keeps the passwords the same, and a change on one reaches the others
+  through the computer. A phone you still have can be disconnected by itself;
+  for a lost one the vault gets a new key.
 - **Several computers, one phone**: each computer has its own connection to the
   phone, and the phone carries the vault from one to the next. It never goes
   over the Internet. On a new computer, start Agneta and choose "Copy my
@@ -355,7 +365,7 @@ Agneta keeps its files in folders beside the executable:
 
 | Folder | What is in it |
 |---|---|
-| `vault` | the vault (`vault.agneta`), its log, `phone.key`, the attachments (`vaultattachments`) and the backups (`vaultbackups`) |
+| `vault` | the vault (`vault.agneta`), its log, a `phone*.key` for each phone, the attachments (`vaultattachments`) and the backups (`vaultbackups`) |
 | `settings` | the settings, the same on every computer |
 | `computers` | one small file for each computer, with the place of the window there |
 | `logs` | the diagnostic log, which holds no passwords, names or sites |

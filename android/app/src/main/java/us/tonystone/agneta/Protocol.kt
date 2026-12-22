@@ -293,7 +293,7 @@ class Delivery(private val wire: Wire, message: ByteArray, channelKey: ByteArray
     private fun partText(what: String, n: Int) = transcript + what.toByteArray() + place(n)
 
     /** One file from the computer: its ID and what it is. */
-    fun receivePart(n: Int): Pair<ByteArray, ByteArray> {
+    fun receivePart(n: Int, moved: () -> Unit = {}): Pair<ByteArray, ByteArray> {
         val message = wire.receive()
         if (message[0] != 'D'.code.toByte()) throw ProtocolError("unexpected")
         val head = Crypto.open(fromComputer, message.copyOfRange(1, message.size), partText("file", n))
@@ -308,17 +308,20 @@ class Delivery(private val wire: Wire, message: ByteArray, channelKey: ByteArray
             if (piece.isEmpty() || piece.size > data.size - filled) throw ProtocolError("bad length")
             piece.copyInto(data, filled)
             filled += piece.size
+            moved()
         }
         if (!MessageDigest.isEqual(head.copyOfRange(4, 4 + Crypto.HASH), Crypto.sha256(data))) throw ProtocolError("changed on the way")
         return head.copyOfRange(4 + Crypto.HASH, head.size) to data
     }
 
     /** One the computer asked for; empty when it is not here. */
-    fun sendPart(n: Int, id: ByteArray, data: ByteArray) {
+    fun sendPart(n: Int, id: ByteArray, data: ByteArray, moved: () -> Unit = {}) {
         wire.send(byteArrayOf('D'.code.toByte()) + Crypto.seal(fromPhone, place(data.size) + Crypto.sha256(data) + id, partText("file", n)))
         val text = partText("part", n)
-        for (at in data.indices step PIECE)
+        for (at in data.indices step PIECE) {
             wire.send(Crypto.seal(fromPhone, data.copyOfRange(at, minOf(at + PIECE, data.size)), text + place(at)))
+            moved()
+        }
     }
 
     fun confirmStored() = confirm("stored")

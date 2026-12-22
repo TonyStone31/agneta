@@ -13,7 +13,7 @@ type
   // open so the user can try again.
   TPasswordCheck = function(const APassword: string; out AMessage: string): boolean of object;
   // The same for what the phone sent.
-  TSecretCheck = function(const Secret: TBytes; out AMessage: string): boolean of object;
+  TSecretCheck = function(const Phone: TPhone; const Secret: TBytes; out AMessage: string): boolean of object;
 
   { TfrmPasswordInput }
 
@@ -26,11 +26,13 @@ type
     lblNumber: TLabel;
     lblPhone: TLabel;
     btnAskAgain: TButton;
+    btnOtherPhone: TButton;
     pnlInfo: TPanel;
     pnlLowBtns: TPanel;
     pnlPhone: TPanel;
     tmrPhone: TTimer;
     procedure btnAskAgainClick(Sender: TObject);
+    procedure btnOtherPhoneClick(Sender: TObject);
     procedure btnUnlockClick(Sender: TObject);
     procedure edtPasswordKeyPress(Sender: TObject; var Key: char);
     procedure FormCreate(Sender: TObject);
@@ -38,6 +40,8 @@ type
     procedure tmrPhoneTimer(Sender: TObject);
   private
     FJob: TUnlockJob;
+    FPhones: TPhones;
+    FAt, FTried: integer;     // the one being asked, and how many were not reached
     FPhone: TPhone;
     FOnSecret: TSecretCheck;
     FBar: TInfoBar;
@@ -45,12 +49,14 @@ type
     FBusy: TUnlockShow;
     FAskedAt: QWord;
     procedure ShowBusy(On: boolean);
+    procedure AskNow;
   public
     // In the middle of the program when Target is empty.
     procedure PositionNear(const Target: TRect);
-    // Asks the phone while the dialog is open; the password works meanwhile.
+    // Asks the first phone while the dialog is open, and the next one when it is
+    // not reached; the password works meanwhile.
     // Call it before PositionNear, as it needs room.
-    procedure AskPhone(const APhone: TPhone; OnSecret: TSecretCheck);
+    procedure AskPhones(const Phones: TPhones; OnSecret: TSecretCheck);
     property OnCheck: TPasswordCheck read FOnCheck write FOnCheck;
   end;
 
@@ -94,9 +100,9 @@ begin
   FJob.Drop;
 end;
 
-procedure TfrmPasswordInput.AskPhone(const APhone: TPhone; OnSecret: TSecretCheck);
+procedure TfrmPasswordInput.AskPhones(const Phones: TPhones; OnSecret: TSecretCheck);
 begin
-  FPhone := APhone;
+  FPhones := Phones;
   FOnSecret := OnSecret;
   Height := Height + pnlPhone.Height;
   pnlPhone.Visible := True;
@@ -105,6 +111,24 @@ end;
 
 procedure TfrmPasswordInput.btnAskAgainClick(Sender: TObject);
 begin
+  FTried := 0;
+  AskNow;
+end;
+
+procedure TfrmPasswordInput.btnOtherPhoneClick(Sender: TObject);
+begin
+  FAt := (FAt + 1) mod Length(FPhones);
+  // the person chose this one, so it does not go on to another by itself
+  FTried := Length(FPhones);
+  AskNow;
+end;
+
+procedure TfrmPasswordInput.AskNow;
+begin
+  FPhone := FPhones[FAt];
+  btnOtherPhone.Visible := Length(FPhones) > 1;
+  if btnOtherPhone.Visible then
+    btnOtherPhone.Caption := 'Ask ' + FPhones[(FAt + 1) mod Length(FPhones)].Name;
   FJob.Drop;
   FJob := nil;
   btnAskAgain.Visible := False;
@@ -138,9 +162,21 @@ begin
       Exit;
     end;
     psDone:
-      if FOnSecret(FJob.Secret, Msg) then
+      if FOnSecret(FPhone, FJob.Secret, Msg) then
         ModalResult := mrOk;
-    psFailed: Msg := FJob.Problem;
+    psFailed:
+    begin
+      Inc(FTried);
+      if not FJob.Connected and (FTried < Length(FPhones)) then
+      begin
+        FAt := (FAt + 1) mod Length(FPhones);
+        AskNow;
+        Exit;
+      end;
+      Msg := FJob.Problem;
+      if (FTried = Length(FPhones)) and (FTried > 1) and not FJob.Connected then
+        Msg := 'No phone was reached. Is one near, with Bluetooth on?';
+    end;
   end;
   tmrPhone.Enabled := False;
   ShowBusy(False);

@@ -7,8 +7,12 @@ uses
   cthreads,
   {$ENDIF}
   Hardening,
+  FixedScrollBars, // before Interfaces: scroll bars that keep their width
   ProgramHome, // from a USB stick, the program runs from a copy of itself
   Interfaces, // this includes the LCL widgetset
+  {$IFDEF LCLGTK3}
+  Gtk3Int,
+  {$ENDIF}
   Forms,
   frmmainu,
   frmaboutu,
@@ -23,6 +27,10 @@ uses
 {$ENDIF}
 
 begin
+  {$IFDEF LCLGTK3}
+  // the LCL must lay the window out for scroll bars of one width too
+  GTK3WidgetSet.OverlayScrolling := False;
+  {$ENDIF}
   RequireDerivedFormResource := True;
   Application.Title := 'Agneta';
   Application.Scaled := True;

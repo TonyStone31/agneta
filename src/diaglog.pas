@@ -87,6 +87,11 @@ initialization
   Lock := TCriticalSection.Create;
 
 finalization
+  // so that a program that went away can be told from one that was closed
+  if ErrorAddr <> nil then
+    DiagFmt('Ended by runtime error %d at %s.', [ExitCode, Trim(BackTraceStrFunc(ErrorAddr))])
+  else
+    Diag('Ended.');
   FreeAndNil(Lock);
 
 end.

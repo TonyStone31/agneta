@@ -89,6 +89,7 @@ type
     Name: string;
     Address: string;
   end;
+  TPhones = array of TPhone;
 
   { TPairing }
 
@@ -147,10 +148,15 @@ type
   end;
   TAttachmentFiles = array of TAttachmentFile;
 
+  // From the thread that moves them: Done of Count files, those to the phone
+  // when Sending, else those from it; Moved of ToMove bytes, ToMove 0 when not
+  // known.
+  TFilesProgress = procedure(Sending: boolean; Done, Count: integer; Moved, ToMove: int64) of object;
+
 // Gives the phone the files of attachments it lacks, and takes those this
 // computer lacks into Dir. Files are the ones the vault names. Raises EPhone
 // for an app from before 0.7.26, which hangs up.
-procedure SyncFiles(Stream: TStream; const Phone: TPhone; const Files: TAttachmentFiles; const Dir: string; out Sent, Got: integer);
+procedure SyncFiles(Stream: TStream; const Phone: TPhone; const Files: TAttachmentFiles; const Dir: string; out Sent, Got: integer; Progress: TFilesProgress = nil);
 
 type
 
@@ -365,6 +371,8 @@ end;
 
 type
 
+  TFilesTally = class;
+
   { TDeliveryLink }
 
   // A call in which a file goes over. Answer is what the phone says first.
@@ -372,6 +380,7 @@ type
   private
     FStream: TStream;
     FTranscript, FFromPhone, FFromComputer, FAnswer: TBytes;
+    FTally: TFilesTally;
   public
     constructor Create(AStream: TStream; const Phone: TPhone; Kind: char; Version: byte; const Text: string);
     procedure SendFile(const Data: TBytes; Progress: TSendProgress = nil);
@@ -379,6 +388,19 @@ type
     function Confirmed: boolean;
     procedure SendPart(Number: longword; const ID, Data: TBytes);
     function ReceivePart(Number: longword; const ID: TBytes): TBytes;
+  end;
+
+  { TFilesTally }
+
+  // Counts what SyncFiles moved, for its Progress.
+  TFilesTally = class
+  public
+    Progress: TFilesProgress;
+    Sending: boolean;
+    Done, Count: integer;
+    Moved, ToMove: int64;
+    procedure Tell;
+    procedure Piece(Bytes: integer);
   end;
 
 constructor TDeliveryLink.Create(AStream: TStream; const Phone: TPhone; Kind: char; Version: byte; const Text: string);
@@ -482,8 +504,24 @@ begin
   while Offset < Length(Data) do
   begin
     Send(FStream, SealWith(FFromComputer, Copy(Data, Offset, PieceSize), Concat(Text, TPack.UInt32_To_BE(Offset))));
+    if FTally <> nil then
+      FTally.Piece(Min(PieceSize, Length(Data) - Offset));
     Inc(Offset, PieceSize);
   end;
+end;
+
+{ TFilesTally }
+
+procedure TFilesTally.Tell;
+begin
+  if Progress <> nil then
+    Progress(Sending, Done, Count, Moved, ToMove);
+end;
+
+procedure TFilesTally.Piece(Bytes: integer);
+begin
+  Inc(Moved, Bytes);
+  Tell;
 end;
 
 // Empty when the phone no longer has it.
@@ -510,14 +548,18 @@ begin
       raise EPhone.Create('The phone sent something unexpected.');
     Move(Piece[0], Result[Offset], Length(Piece));
     Inc(Offset, Length(Piece));
+    if FTally <> nil then
+      FTally.Piece(Length(Piece));
   end;
   if (Size > 0) and not SameBytes(Sha256(Result), Copy(Head, 4, HashSize)) then
     raise EPhone.Create(Changed);
 end;
 
-procedure SyncFiles(Stream: TStream; const Phone: TPhone; const Files: TAttachmentFiles; const Dir: string; out Sent, Got: integer);
+procedure SyncFiles(Stream: TStream; const Phone: TPhone; const Files: TAttachmentFiles; const Dir: string; out Sent, Got: integer; Progress: TFilesProgress);
 var
   Link: TDeliveryLink;
+  Tally: TFilesTally;
+  Found: TSearchRec;
   Theirs: TStringList;
   ToSend, Wanted: TAttachmentFiles;
   F: TAttachmentFile;
@@ -538,8 +580,11 @@ begin
   Plain := nil;
   Theirs := TStringList.Create;
   Theirs.Sorted := True;
+  Tally := TFilesTally.Create;
+  Tally.Progress := Progress;
   Link := TDeliveryLink.Create(Stream, Phone, 'F', 1, FilesText);
   try
+    Link.FTally := Tally;
     if Length(Link.FAnswer) mod IDSize <> 0 then
       raise EPhone.Create('The phone sent something unexpected.');
     for I := 0 to Length(Link.FAnswer) div IDSize - 1 do
@@ -558,16 +603,32 @@ begin
     for F in Files do
       List := Concat(List, HexToBytes(F.ID));
     Send(Stream, Concat(BytesOf('L'), SealWith(Link.FFromComputer, List, Concat(Link.FTranscript, BytesOf('list')))));
+    Tally.Sending := True;
+    Tally.Count := Length(ToSend);
+    for F in ToSend do
+      if FindFirst(FileOf(F.ID), faAnyFile, Found) = 0 then
+      begin
+        Inc(Tally.ToMove, Found.Size);
+        FindClose(Found);
+      end;
     Number := 0;
     for F in ToSend do
     begin
+      Tally.Done := Number;
+      Tally.Tell;
       Link.SendPart(Number, HexToBytes(F.ID), ReadFileBytes(FileOf(F.ID), MostFileBytes));
       Inc(Number);
       Inc(Sent);
     end;
+    Tally.Sending := False;
+    Tally.Count := Length(Wanted);
+    Tally.Moved := 0;
+    Tally.ToMove := 0;
     Number := 0;
     for F in Wanted do
     begin
+      Tally.Done := Number;
+      Tally.Tell;
       Data := Link.ReceivePart(Number, HexToBytes(F.ID));
       Inc(Number);
       if Data = nil then
@@ -595,6 +656,7 @@ begin
       raise EPhone.Create('The phone did not store the files.');
   finally
     Link.Free;
+    Tally.Free;
     Theirs.Free;
   end;
 end;

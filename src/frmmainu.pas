@@ -12,8 +12,8 @@ uses
   Buttons, StdCtrls, Spin, Grids, LCLType, LCLIntf, LCLProc, LMessages, Clipbrd, XMLPropStorage, SafeSettings,
   InkEdit, Math, UnlockShow, StatusLine, LoginTyper, HotKeyBox, HIDHotkey, HIDMouseAndKeyInput, WindowManager,
   WindowManagerIntf, Toast, InfoBar, FileEye, VaultStore, VaultCrypt, VaultOpener, VaultLog, frmlogu, PasswordAudit,
-  OneTimeCode, KindFields, KindTexts, FidoKeys, loginwatch, SeenLogins, PhoneLink, PhoneJob, frmloginpopupu, frmsaveloginu, frmphonewinu, FileAssMan,
-  FileAssInstance, FATypes, FAInstanceCore,
+  OneTimeCode, KindFields, KindTexts, FidoKeys, loginwatch, SeenLogins, PhoneLink, PhoneJob, PhoneList, frmloginpopupu, frmsaveloginu, frmphonewinu, frmfilesu, FileAssMan,
+  FileAssInstance, FATypes, FAInstanceCore, FAMenuCore, FileAssMenu,
   CrossDragDropHelpers, ChangePage, SitePictures, ScrollPlace, HoustonComponents;
 
 type
@@ -40,6 +40,8 @@ type
     chkKeepInTray: TCheckBox;
     chkAutostart: TCheckBox;
     chkAssociate: TCheckBox;
+    chkFileMenu: TCheckBox;
+    chkKeyAtOnce: TCheckBox;
     btnBrowsers: TButton;
     btnQuietSites: TButton;
     chkAutoPopup: TCheckBox;
@@ -120,7 +122,7 @@ type
     pnlFilesTop: TPanel;
     lblFiles: TLabel;
     btnFileAdd: TSpeedButton;
-    btnFileSave: TSpeedButton;
+    btnFilesView: TSpeedButton;
     btnFileRemove: TSpeedButton;
     lstFiles: TListBox;
     lblEntryInfo: TLabel;
@@ -269,6 +271,7 @@ type
     mnuTrayQuit: TMenuItem;
     TrayIcon1: TTrayIcon;
     tmrClick: TTimer;
+    tmrSettle: TTimer;
     tmrSecond: TTimer;
     tmrGlass: TTimer;
     keyFindLogin: THIDHotkey;
@@ -311,7 +314,9 @@ type
     procedure btnFavoriteClick(Sender: TObject);
     procedure btnFileAddClick(Sender: TObject);
     procedure btnFileRemoveClick(Sender: TObject);
-    procedure btnFileSaveClick(Sender: TObject);
+    procedure btnFilesViewClick(Sender: TObject);
+    procedure lstFilesKeyDown(Sender: TObject; var Key: word; Shift: TShiftState);
+    procedure lstFilesMouseUp(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: integer);
     procedure btnFirstNewClick(Sender: TObject);
     procedure btnFirstPhoneClick(Sender: TObject);
     procedure btnFirstCopyClick(Sender: TObject);
@@ -374,10 +379,12 @@ type
     procedure mnuTrashClick(Sender: TObject);
     procedure mnuTrayOpenClick(Sender: TObject);
     procedure tmrClickTimer(Sender: TObject);
+    procedure tmrSettleTimer(Sender: TObject);
     procedure tmrSecondTimer(Sender: TObject);
     procedure chkAutoPopupChange(Sender: TObject);
     procedure chkAutostartClick(Sender: TObject);
     procedure chkAssociateClick(Sender: TObject);
+    procedure chkFileMenuClick(Sender: TObject);
     procedure btnCopyURLClick(Sender: TObject);
     procedure edtPasswordMouseDown(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: integer);
     procedure DragGetText(Sender: TObject; out AText: string);
@@ -387,6 +394,7 @@ type
     procedure GridMouseMove(Sender: TObject; Shift: TShiftState; X, Y: integer);
     procedure GridMouseUp(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: integer);
     procedure FormDropFiles(Sender: TObject; const FileNames: array of string);
+    procedure FormActivate(Sender: TObject);
     procedure OneCopyParameters(Sender: TObject; Parameters: TStrings; const WorkingDirectory: utf8string; Initial: boolean);
     procedure btnBrowsersClick(Sender: TObject);
     procedure btnQuietSitesClick(Sender: TObject);
@@ -431,7 +439,18 @@ type
     FTyper: TLoginTyper;
     FKindFields: array[ekCard..ekPerson] of TKindFields;
     FPopupAt: QWord;         // when the list came up
+    FPopupTimes: array[0..3] of QWord;   // the last times it did for a box, the oldest first
+    FPopupToldAt: QWord;     // the log need not hear of it before
+    FPopupKey: string;       // the box and the state it came up for
     FProgram: string;        // the assistant is open for, '' for a browser
+    FFoundTitle: string;     // of the window the assistant was opened for
+    FFoundWindow: TWindowHandle;
+    FWindowTimer: TTimer;
+    FLastWindow: TWindowHandle;  // in front at the last look
+    FLastTitle: string;      // its title then: some programs set it a moment later
+    FWindowOffer: boolean;   // the popup is for a whole window a login was typed into before
+    FNotHere: TWindowHandle; // its popup was closed, so it gets none again
+    FTypedAt: QWord;         // a password went into a window, against doing it twice
     FHotkeysReady: boolean;
     FNewPassword: string;    // made by the hotkey, waiting to be typed
     FNewPasswordAt: QWord;
@@ -480,38 +499,41 @@ type
     FQuietSites: TStringList;   // where the list was closed by the user, until the next start
     FDialogs: integer;       // system dialogs open now; the LCL does not count them
     FDropped: string;        // the first file of a drop that was dealt with, and when
+    FKeyAsked: boolean;      // the PIN of a plugged-in key was asked since the lock
+    FToAdd: TStringArray;    // files from the menu of the file manager, for the vault
+    FFileMenu: TFileAssMenu; // that entry in the menu
     FDroppedAt: QWord;
     FLockDue: boolean;       // lock as soon as the open dialog is gone
     FDesktop: TObject;         // tells when nobody sits here anymore
-    FSending: TSendJob;
-    FSendAt: QWord;            // when the phone is called, or 0
-    FFromPhone: TBytes;        // its vault, with changes that are not in this one yet
-    FMerged: TBytes;           // SHA-256 of the one whose changes are in the file now
+    FPhones: TPeers;           // those this computer knows
+    FSending: TSendJob;        // one call at a time, to FSendTo
+    FSendTo: TPeer;
+    FFromPhone: TBytes;        // the vault of FFromPeer, with changes that are not in this one yet
+    FFromPeer: TPeer;
     FPhoneMaster: string;      // the master password of FFromPhone, when it is another
     FAsksMaster: boolean;      // and nobody typed it yet
-    FPhoneSecret: TBytes;      // what the phone opens the vault with, while that is open
+    FPhoneSecret: TBytes;      // what a phone opens the vault with, while that is open
+    FSecretOf: TBytes;         // the ID of that phone
     FGoodFile: string;         // SHA-256 of the vault file that was opened or saved
     FDraft: TBytes;            // the vault with changes that could not be saved
     FDraftSeen: string;
     FUnsaved: boolean;         // the vault in memory is ahead of the file
     FSendStarted: QWord;
-    FSyncNote: string;         // what came of the last call, when it is not in sync
     FPhoneWin: TfrmPhoneWin;
+    FFilesWin: TfrmFiles;
+    // The file the big window shows after the list changes; -1 the first.
+    FViewAt: integer;
+    // copies given to other programs, taken away at the lock
+    FOpenedFiles: TStringList;
     FAppVersion: string;       // of the file beside the program
     FPhoneUnlocks: boolean;
     FPhoneSyncs: boolean;
-    FNear: TNearJob;         // the line that stays open while the phone is near
-    FNearAt: QWord;
-    FLastSync: double;
-    FPhoneApp: string;
     FAppOffered: boolean;
     FAppJob: TAppJob;
-    FAppDue: boolean;          // once no other call is on
-    FAppNote: string;
+    FAppTo: TPeer;             // gets the app, once no other call is on
     FLog: TVaultLog;
     FLogWin: TfrmLog;
     FSendText: string;         // the revision that is on its way
-    FPhoneHas: string;         // the one that arrived, or '' before the first call
 
     procedure ShowPage(APage: TPage);
     {$IFDEF LCLCOCOA}
@@ -540,7 +562,13 @@ type
     function AskNewMaster(out APassword: string): boolean;
     procedure AfterUnlock;
     function DialogOpen: boolean;
-    procedure AttachFiles(const Names: array of string);
+    function AttachFiles(const Names: array of string): TStringArray;
+    procedure OfferAdding;
+    procedure AddWaiting(Data: PtrInt);
+    procedure AskAddHere(Data: PtrInt);
+    procedure OfferRemoval(const Files: TStringArray);
+    function FileMenu: TFileAssMenu;
+    procedure KeyAtOnce(Data: PtrInt);
     procedure TakeDrops(Page: TWinControl);
     procedure BoxDropFiles(Sender: TObject; AFiles: TStrings; X, Y: integer);
     procedure BoxDropText(Sender: TObject; const AText: string; X, Y: integer);
@@ -548,8 +576,17 @@ type
     function Ask(const ATitle, AText: string; Kind: TMsgDlgType; Buttons: array of const): TModalResult;
     procedure LockSoon;
     function UnlockNear(const ARect: TRect): boolean;
-    function PhoneReady(out Phone: TPhone; out Index: integer): boolean; overload;
-    function PhoneReady: boolean; overload;
+    function PeerReady(Peer: TPeer; out Index: integer): boolean; overload;
+    function PeerReady(Peer: TPeer): boolean; overload;
+    function PhoneReady: boolean;
+    function PickedPeer: TPeer;
+    function OutdatedPeer: TPeer;
+    function BestPeer: TPeer;
+    procedure StartApp(Peer: TPeer);
+    function GetPhoneState: string;
+    procedure SetPhoneState(const Value: string);
+    procedure SendTo(Peer: TPeer; Milliseconds: integer);
+    procedure WatchLine(Peer: TPeer);
     procedure KeyWorkAdd(Line: TFidoLine);
     procedure KeyWorkFind(Line: TFidoLine);
     function OpenOneKey(out Line: TFidoLine; out Info: TFidoKeyInfo): boolean;
@@ -558,11 +595,10 @@ type
     procedure ChangeKeyPinAsked;
     procedure LoadWhatsNew;
     procedure StackLock;
-    function TrySecret(const Secret: TBytes; out AMessage: string): boolean;
+    function TrySecret(const Phone: TPhone; const Secret: TBytes; out AMessage: string): boolean;
     function AskCurrentMaster(out Password: string): boolean;
-    function PhoneFile: string;
     function AttachmentFiles: TAttachmentFiles;
-    procedure ForgetPhone(KeepsID: boolean = False);
+    procedure ResetPhones;
     function VaultHasPhone: boolean;
     procedure ConnectPhone(Sender: TObject);
     procedure ShowPhoneApp(Sender: TObject);
@@ -634,6 +670,12 @@ type
     function LeftEntry: boolean;
     procedure OpenEntry(Entry: TVaultEntry; IsNew: boolean);
     procedure ShowFiles;
+    procedure RemoveAttachment(Index: integer);
+    procedure ViewFiles(Start: integer);
+    function FileData(Index: integer): TBytes;
+    procedure SaveAttachment(Index: integer);
+    procedure OpenAttachment(Index: integer);
+    procedure DropOpenedFiles;
     procedure ReadCode;
     procedure ShowCode;
     function StoreEntry(KeepDraft: boolean = False): boolean;
@@ -654,6 +696,10 @@ type
     procedure AskRestart;
     procedure ShowTrayState(const State: string);
     procedure LoginFieldChanged(const Field: TLoginField);
+    procedure OfferAt(const Field: TLoginField);
+    function PopupKey(const Field: TLoginField): string;
+    function PopupTooOften: boolean;
+    procedure PopupShown(const Field: TLoginField);
     function CodeRows(const Field: TLoginField): TPopupRows;
     function PageCode(const Field: TLoginField): TPopupRows;
     procedure KeepCode(Entry: TVaultEntry);
@@ -662,6 +708,9 @@ type
     function ScanScreen: TStringArray;
     procedure AddCodes(const Source: string);
     procedure PopupChosen(const Row: TPopupRow);
+    procedure WatchWindows(Sender: TObject);
+    function WindowClosed(Wnd: TWindowHandle): boolean;
+    procedure TypeIntoWindow(Entry: TVaultEntry; AndEnter: boolean);
     procedure PopupDismissed(Sender: TObject);
     function StillInField(const Field: TLoginField): boolean;
     procedure GetIcons;
@@ -687,6 +736,8 @@ type
     procedure NavigateTo(Entry: TVaultEntry);
     // Offers the login in this program from now on.
     procedure RememberProgram(Entry: TVaultEntry);
+    // Types its password into the window the assistant was opened for.
+    procedure TypeChosen(Entry: TVaultEntry);
     property Vault: TVault read FVault;
     property Locked: boolean read FLocked;
   published
@@ -696,11 +747,8 @@ type
     property PhoneUnlocks: boolean read FPhoneUnlocks write FPhoneUnlocks;
     // The vault on the phone is kept the same as the one here.
     property PhoneSyncs: boolean read FPhoneSyncs write FPhoneSyncs;
-    // When the two last had the same, or 0.
-    property LastSync: double read FLastSync write FLastSync;
-    // The version of the app on the phone, 0 for an old one, or '' when it has
-    // not told yet.
-    property PhoneApp: string read FPhoneApp write FPhoneApp;
+    // What is remembered about each phone, see TPeers.State.
+    property PhoneState: string read GetPhoneState write SetPhoneState;
   end;
 
 var
@@ -709,6 +757,7 @@ var
 implementation
 
 uses
+  {$IFDEF UNIX}BaseUnix,{$ENDIF}
   frmphoneu, frmphoneappu, ApkVersion, BlueLink, SessionWatch, DateUtils, CoreProcs, LastPassImport, LastPassNotes, VaultExport, frmexportu,
   frmaboutu, frmautoinputu, frmnewmasterpasswordu, frmpasswordinputu, frmquestionu, frmRecoveryWordsU, RecoveryWords, KeyVault, frmtouchkeyu, frmkeypinu,
   sitematch, DiagLog, frmleaksu, ApplePages, ListStyle, StrengthBar, LeakLookup, BrowserPopup, codescan, hourglass, frmhelpu, browsersetup,
@@ -757,6 +806,7 @@ begin
   // The vault and the settings travel with the program, not with the
   // directory it was started from: in folders beside it.
   FDataDir := VaultFolder;
+  FViewAt := -1;
   HoustonProgramFile := ProgramFile;
   // a second copy only hands over its command line and ends
   if Bystander then
@@ -785,6 +835,8 @@ begin
   ForceDirectories(ExtractFilePath(SettingsFile));
   DiagStart(LogFile);
   Diag('Started.');
+  // copies a run that ended without its lock left behind
+  DropOpenedFiles;
   LoadWhatsNew;
   // an empty or broken file goes aside, and the defaults are used
   if SetAsideIfBroken(SettingsFile) then
@@ -809,6 +861,7 @@ begin
   TrayIcon1.Visible := True;
 
   FVault := TVault.Create(FVaultFile);
+  FPhones := TPeers.Create(ExtractFilePath(FVaultFile));
   FUnlockShow := TUnlockShow.Create(Self);
   FUnlockShow.Visible := False;
   FUnlockShow.Height := Scale96ToForm(84);
@@ -871,6 +924,10 @@ begin
   FSave.OnMake := @MakeAnother;
   FSave.OnUse := @UseMade;
   FPopup.OnChoose := @PopupChosen;
+  // a window in front is only looked at when it is another one than before
+  FWindowTimer := TTimer.Create(Self);
+  FWindowTimer.Interval := 300;
+  FWindowTimer.OnTimer := @WatchWindows;
   FPopup.OnDismiss := @PopupDismissed;
   FPopup.OnOpen := @PopupOpen;
   FPopup.Images := imlIcons;
@@ -901,6 +958,7 @@ begin
   end;
   if FPageThread <> nil then
     FPageThread.Forget;
+  DropOpenedFiles;
   FPictures.Stop;
   if FPictures.Unsaved and not FLocked and not FUnsaved then
   try
@@ -911,6 +969,7 @@ begin
   FreeAndNil(FPictures);
   FreeAndNil(FDesktop);
   StopCalls;
+  FreeAndNil(FPhones);
   FreeAndNil(FWatch);
   FreeAndNil(FTyper);
   FQuietSites.Free;
@@ -970,6 +1029,10 @@ begin
     Exit;
   FHotkeysReady := True;
   chkUpdatesChange(nil);
+  // the entry in the file manager's menu follows the program, as a stick may be
+  // somewhere else today
+  if FileMenu.GetStatus = fasPartiallyRegistered then
+    FileMenu.Install;
   if FLocked then
     ShowLock;
   RegHotKeys;
@@ -1135,17 +1198,26 @@ end;
 // The left part of the status bar: the phone, with a color for how it is.
 procedure TfrmMain.PhoneStatus(out Dot: TColor; out Words: string);
 var
-  Phone: TPhone;
+  Near: string;
+  I, NearCount: integer;
 begin
   Dot := DotNone;
   Words := '';
-  if not LoadPhone(PhoneFile, Phone) then
+  if FPhones.Count = 0 then
     Exit;
   if GetTickCount64 >= FBlueAt then
   begin
     FBlueOK := BluetoothWorks;
     FBlueAt := GetTickCount64 + 30000;
   end;
+  Near := '';
+  NearCount := 0;
+  for I := 0 to FPhones.Count - 1 do
+    if FPhones[I].IsNear then
+    begin
+      Near := Near + BoolToStr(Near = '', '', ', ') + FPhones[I].Phone.Name;
+      Inc(NearCount);
+    end;
   if not FBlueOK then
   begin
     Dot := DotOff;
@@ -1154,30 +1226,31 @@ begin
   else if FAppJob <> nil then
   begin
     Dot := DotBusy;
+    Words := 'Sending the app to ' + FAppJob.Phone.Name;
     if FAppJob.Percent > 0 then
-      Words := Format('Sending the app to %s, %d%%', [Phone.Name, FAppJob.Percent])
-    else
-      Words := 'Sending the app to ' + Phone.Name;
+      Words := Words + Format(', %d%%', [FAppJob.Percent]);
   end
   else if FSending <> nil then
   begin
     Dot := DotBusy;
-    Words := 'Syncing with ' + Phone.Name;
+    Words := FSending.FilesText(FSending.Phone.Name);
+    if Words = '' then
+      Words := 'Syncing with ' + FSending.Phone.Name;
   end
-  else if (FNear <> nil) and FNear.Held then
+  else if NearCount > 0 then
   begin
     Dot := DotHere;
-    Words := Phone.Name + ' is connected';
-  end
-  else if FNear <> nil then
-  begin
-    Dot := DotAway;
-    Words := Phone.Name + ' is not in reach';
+    Words := Near + BoolToStr(NearCount = 1, ' is connected', ' are connected');
   end
   else
   begin
     Dot := DotAway;
-    Words := Phone.Name;
+    if FPhones.Count > 1 then
+      Words := 'No phone is in reach'
+    else if FPhones[0]. Near <> nil then
+      Words := FPhones[0].Phone.Name + ' is not in reach'
+    else
+      Words := FPhones[0].Phone.Name;
   end;
 end;
 
@@ -1187,7 +1260,7 @@ var
   OnPhone: string;
 begin
   PhoneStatus(Dot, OnPhone);
-  FStatus.Update(Dot, ((FNear <> nil) and FNear.Held) or ((FSending <> nil) and FSending.Connected) or ((FAppJob <> nil) and FAppJob.Connected),
+  FStatus.Update(Dot, FPhones.AnyNear or ((FSending <> nil) and FSending.Connected) or ((FAppJob <> nil) and FAppJob.Connected),
     OnPhone, StatusText);
 end;
 
@@ -1262,6 +1335,8 @@ begin
 end;
 
 function TfrmMain.StatusText: string;
+var
+  Peer: TPeer;
 begin
   // before the first vault there is nothing to be locked
   if FLocked then
@@ -1273,12 +1348,31 @@ begin
     Exit
   else if FFromPhone <> nil then
     Result := Result + ' · changes from the phone wait'
-  else if FSyncNote <> '' then
-    Result := Result + ' · phone not in sync'
-  else if (FPhoneHas <> '') and (FPhoneHas <> FVault.RevisionText) then
-    Result := Result + ' · not on the phone yet'
-  else if FLastSync > 0 then
-    Result := Result + ' · synced ' + TimeAgo(FLastSync, Now);
+  else
+  begin
+    Peer := BestPeer;
+    if Peer = nil then
+      Exit;
+    if Peer.Note <> '' then
+      Result := Result + ' · phone not in sync'
+    else if (Peer.Has <> '') and (Peer.Has <> FVault.RevisionText) then
+      Result := Result + ' · not on the phone yet'
+    else if Peer.LastSync > 0 then
+      Result := Result + ' · synced ' + TimeAgo(Peer.LastSync, Now);
+  end;
+end;
+
+// The phone that is closest to being in sync: one that is away for a week is
+// no trouble while another one has everything.
+function TfrmMain.BestPeer: TPeer;
+var
+  I: integer;
+begin
+  Result := nil;
+  for I := 0 to FPhones.Count - 1 do
+    if (Result = nil) or ((Result.Note <> '') and (FPhones[I].Note = '')) or (((Result.Note <> '') = (FPhones[I].Note <> '')) and
+      (FPhones[I].LastSync > Result.LastSync)) then
+      Result := FPhones[I];
 end;
 
 procedure TfrmMain.WriteLog(const AText: string);
@@ -1518,6 +1612,8 @@ begin
 end;
 
 procedure TfrmMain.AfterUnlock;
+var
+  I: integer;
 begin
   FLocked := False;
   FLog.Open(FVault.Lock.DataKey);
@@ -1536,9 +1632,11 @@ begin
   FGoodFile := FVault.Seen;
   FUnsaved := False;
   SendSoon(3000);
-  FNearAt := GetTickCount64;
+  for I := 0 to FPhones.Count - 1 do
+    FPhones[I].NearAt := GetTickCount64;
   if FDraft <> nil then
     OfferDraft;
+  OfferAdding;
   // the logins that were held meanwhile are asked about by the timer
   FLockedMemory.Clear;
   FPictures.Clear;
@@ -1593,13 +1691,19 @@ end;
 
 procedure TfrmMain.SendSoon(Milliseconds: integer);
 begin
-  FSendAt := GetTickCount64 + QWord(Milliseconds);
+  FPhones.SendAll(GetTickCount64 + QWord(Milliseconds));
+end;
+
+procedure TfrmMain.SendTo(Peer: TPeer; Milliseconds: integer);
+begin
+  Peer.SendAt := GetTickCount64 + QWord(Milliseconds);
 end;
 
 procedure TfrmMain.StopSending;
 begin
   FSending.Drop;
   FSending := nil;
+  FSendTo := nil;
 end;
 
 // With another master password, changes from the phone cannot be merged. They
@@ -1614,10 +1718,11 @@ begin
     ForceDirectories(FVault.BackupDir);
     WriteFileSafely(FVault.BackupDir + Copied, FFromPhone);
     FBar.Show(Problem + ' It was kept as ' + Copied + ' in vaultbackups.', mtWarning, [], 'merge');
-    FMerged := HexToBytes(Sha256Hex(FFromPhone));
+    FFromPeer.Merged := HexToBytes(Sha256Hex(FFromPhone));
+    SendTo(FFromPeer, 0);
     FFromPhone := nil;
+    FFromPeer := nil;
     FAsksMaster := False;
-    SendSoon(0);
     Result := True;
   except
     on E: Exception do
@@ -1671,24 +1776,24 @@ begin
   if FPhoneSecret <> nil then
     FillChar(FPhoneSecret[0], Length(FPhoneSecret), 0);
   FPhoneSecret := nil;
+  FSecretOf := nil;
 end;
 
 // After a pairing, or when the vault came with the key of another computer.
 // True when the vault has to be saved.
 function TfrmMain.KeepPhoneKey: boolean;
 var
-  Phone: TPhone;
   Lock: TVaultLock;
   Key: TSecurityKey;
 begin
-  Result := (FPhoneSecret <> nil) and LoadPhone(PhoneFile, Phone);
+  Result := (FPhoneSecret <> nil) and (FPhones.Find(FSecretOf) <> nil);
   if not Result then
     Exit;
   Lock := FVault.Lock;
   for Key in Lock.Keys do
-    if SameBytes(Key.Credential, Phone.ID) then
+    if SameBytes(Key.Credential, FSecretOf) then
       Exit(False);
-  AddSecurityKey(Lock, Phone.ID, FPhoneSecret, kkPhone);
+  AddSecurityKey(Lock, FSecretOf, FPhoneSecret, kkPhone);
   FVault.Lock := Lock;
 end;
 
@@ -1696,8 +1801,7 @@ end;
 procedure TfrmMain.TakePhoneChanges;
 var
   Data: TBytes;
-  Phone: TPhone;
-  Index: integer;
+  Peer: TPeer;
   IsChanged, Same, Done: boolean;
 begin
   // an entry that is being looked at stays as it is
@@ -1705,10 +1809,9 @@ begin
     ((frmAutoInput <> nil) and frmAutoInput.Visible) then
     Exit;
   Data := FFromPhone;
-  if not LoadPhone(PhoneFile, Phone) then
-    Phone := Default(TPhone);
+  Peer := FFromPeer;
   try
-    IsChanged := FVault.TakeChanges(Data, Phone.ID, Same, FPhoneMaster);
+    IsChanged := FVault.TakeChanges(Data, FPhones.IDs, Same, FPhoneMaster);
   except
     on EVaultLocked do
     begin
@@ -1721,20 +1824,22 @@ begin
     begin
       // neither one is replaced; sync waits until one side is set up again
       FFromPhone := nil;
-      FSyncNote := 'The phone holds another vault than this one. Nothing was merged or replaced.';
-      FBar.Show(FSyncNote + ' To use this vault there, forget the phone under Phone in the menu and connect it again.', mtWarning, [], 'merge');
-      WriteLog(FSyncNote);
-      SendSoon(SyncMinutes * 60000);
+      FFromPeer := nil;
+      Peer.Note := 'The phone holds another vault than this one. Nothing was merged or replaced.';
+      FBar.Show(Peer.Note + ' To use this vault there, forget the phone under Phone in the menu and connect it again.', mtWarning, [], 'merge');
+      WriteLog(Peer.Note);
+      SendTo(Peer, SyncMinutes * 60000);
       Exit;
     end;
     on E: Exception do
     begin
       if not KeepPhoneFile('The vault from the phone could not be read. ' + WithoutFolder(E.Message)) then
-        SendSoon(SyncMinutes * 60000);
+        SendTo(Peer, SyncMinutes * 60000);
       Exit;
     end;
   end;
   FFromPhone := nil;
+  FFromPeer := nil;
   FPhoneMaster := '';
   // the vault may have the key of another computer now
   FLog.Open(FVault.Lock.DataKey);
@@ -1752,56 +1857,71 @@ begin
     Done := not (IsChanged or FUnsaved) or SaveVault;
   if not Done then
   begin
-    SendSoon(SyncMinutes * 60000);
+    SendTo(Peer, SyncMinutes * 60000);
     Exit;
   end;
-  FMerged := HexToBytes(Sha256Hex(Data));
+  Peer.Merged := HexToBytes(Sha256Hex(Data));
   if IsChanged then
   begin
-    WriteLog('Changes from the phone were merged.');
-    FToast.Show('Changes from the phone are in.');
+    WriteLog('Changes from ' + Peer.Phone.Name + ' were merged.');
+    FToast.Show('Changes from ' + Peer.Phone.Name + ' are in.');
     GetIcons;
   end;
-  if (Phone.ID <> nil) and not PhoneReady(Phone, Index) then
-    FBar.Show('The vault has a new master password now. Connect the phone again, with Phone in the menu, to unlock this computer with it.', mtInformation, [], 'merge');
-  SendSoon(0);
+  if not PeerReady(Peer) then
+    FBar.Show('The vault has a new master password now. Connect ' + Peer.Phone.Name + ' again, with Phone in the menu, to unlock this computer with it.',
+      mtInformation, [], 'merge');
+  // a save has told the others already
+  SendTo(Peer, 0);
 end;
 
-// Keeps the line to the phone, and locks when the phone went away. The line
+// Keeps a line to each phone, and locks when the phone went away. The line
 // also spares the desktop a notice for each call.
 procedure TfrmMain.WatchPhone;
 var
-  Phone: TPhone;
-  Index: integer;
+  I: integer;
+begin
+  for I := 0 to FPhones.Count - 1 do
+    WatchLine(FPhones[I]);
+end;
+
+procedure TfrmMain.WatchLine(Peer: TPeer);
+var
   Reason: string;
 begin
   if not (FPhoneSyncs or chkLockWithPhone.Checked) then
   begin
-    FNear.Drop;
-    FNear := nil;
+    Peer.HangUp;
     Exit;
   end;
-  if FNear = nil then
+  if Peer. Near = nil then
   begin
-    if (GetTickCount64 < FNearAt) or DialogOpen then
+    if (GetTickCount64 < Peer.NearAt) or DialogOpen then
       Exit;
-    FNearAt := GetTickCount64 + 60000;
-    if PhoneReady(Phone, Index) then
-      FNear := TNearJob.Create(Phone);
+    Peer.NearAt := GetTickCount64 + 60000;
+    if PeerReady(Peer) then
+      Peer. Near := TNearJob.Create(Peer.Phone);
     Exit;
   end;
-  if FPhoneSyncs and (FSending = nil) and FNear.PhoneChanged then
-    SendSoon(0);
-  Reason := FNear.Leaving;
-  if FNear.Step in [psDone, psFailed] then
+  if FPhoneSyncs and (FSendTo <> Peer) and Peer. Near.PhoneChanged then
+    SendTo(Peer, 0);
+  Reason := Peer. Near.Leaving;
+  if Peer. Near.Step in [psDone, psFailed] then
   begin
-    if FNear.Reason <> '' then
-      Reason := FNear.Reason;
-    FNear.Drop;
-    FNear := nil;
-    FNearAt := GetTickCount64 + 60000;
+    if Peer. Near.Reason <> '' then
+      Reason := Peer. Near.Reason;
+    Peer.HangUp;
+    Peer.NearAt := GetTickCount64 + 60000;
   end;
   if not chkLockWithPhone.Checked or (Reason = '') or FLocked then
+    Exit;
+  // The phone that opened the vault is the one that counts. When none did, it
+  // stays open as long as another phone is near.
+  if FPhones.Find(FSecretOf) <> nil then
+  begin
+    if not SameBytes(FSecretOf, Peer.Phone.ID) then
+      Exit;
+  end
+  else if FPhones.AnyNear(Peer) then
     Exit;
   WriteLog('Locking: ' + Reason + '.');
   FToast.Show('Locked: ' + Reason + '.');
@@ -1809,72 +1929,103 @@ begin
 end;
 
 procedure TfrmMain.StopCalls;
+var
+  I: integer;
 begin
-  FNear.Drop;
-  FNear := nil;
-  FNearAt := GetTickCount64 + 5000;
+  for I := 0 to FPhones.Count - 1 do
+  begin
+    FPhones[I].HangUp;
+    FPhones[I].NearAt := GetTickCount64 + 5000;
+  end;
   StopSending;
   FAppJob.Drop;
   FAppJob := nil;
-  FAppDue := False;
+  FAppTo := nil;
 end;
 
-// The phone has an app that takes a newer one over Bluetooth.
+// One of the phones has an app that takes a newer one over Bluetooth.
 function TfrmMain.CanSendApp: boolean;
 begin
-  Result := (FPhoneApp <> '') and (FPhoneApp <> '0') and IsNewer(FAppVersion, FPhoneApp) and PhoneReady;
+  Result := OutdatedPeer <> nil;
+end;
+
+// The picked phone when its app is old, else the first one with an old app.
+function TfrmMain.OutdatedPeer: TPeer;
+
+  function IsOld(Peer: TPeer): boolean;
+  begin
+    Result := (Peer <> nil) and (Peer.App <> '') and (Peer.App <> '0') and IsNewer(FAppVersion, Peer.App) and PeerReady(Peer);
+  end;
+
+var
+  I: integer;
+begin
+  Result := PickedPeer;
+  if IsOld(Result) then
+    Exit;
+  for I := 0 to FPhones.Count - 1 do
+    if IsOld(FPhones[I]) then
+      Exit(FPhones[I]);
+  Result := nil;
 end;
 
 procedure TfrmMain.SendAppSoon(Sender: TObject);
 begin
   FAppVersion := VersionOfApp(PhoneAppFile);
-  if not CanSendApp or (FAppJob <> nil) then
+  StartApp(OutdatedPeer);
+end;
+
+procedure TfrmMain.StartApp(Peer: TPeer);
+begin
+  if (Peer = nil) or (FAppTo <> nil) or not PeerReady(Peer) then
     Exit;
   FBar.Hide('app');
-  FAppNote := '';
-  FAppDue := True;
-  WatchSending;
+  Peer.AppNote := '';
+  FAppTo := Peer;
+  // asked for in the middle of a sync, the timer starts it once that one ends
+  if FSending = nil then
+    WatchSending;
   ShowPhone;
 end;
 
 procedure TfrmMain.WatchApp;
 var
-  Phone: TPhone;
-  Index: integer;
+  Peer: TPeer;
 begin
   if FAppJob = nil then
   begin
-    FAppDue := False;
-    if PhoneReady(Phone, Index) then
-      FAppJob := TAppJob.Create(Phone, PhoneAppFile, FAppVersion);
+    FAppJob := TAppJob.Create(FAppTo.Phone, PhoneAppFile, FAppVersion);
     Exit;
   end;
   if not (FAppJob.Step in [psDone, psFailed]) then
     Exit;
+  Peer := FAppTo;
   if FAppJob.Step = psFailed then
   begin
-    FAppNote := FAppJob.Problem;
-    WriteLog('The app was not sent to the phone: ' + FAppNote);
+    Peer.AppNote := FAppJob.Problem;
+    WriteLog('The app was not sent to the phone: ' + Peer.AppNote);
   end
   else if FAppJob.Sent then
   begin
-    FAppNote := Format('Version %s is on the phone. Install it there: tap the message of Agneta.', [FAppVersion]);
-    WriteLog(Format('Version %s of the app was sent to the phone.', [FAppVersion]));
+    Peer.AppNote := Format('Version %s is on %s. Install it there: tap the message of Agneta.', [FAppVersion, Peer.Phone.Name]);
+    WriteLog(Format('Version %s of the app was sent to %s.', [FAppVersion, Peer.Phone.Name]));
     // the next call tells whether it was installed
-    SendSoon(60000);
+    SendTo(Peer, 60000);
   end
   else
-    FPhoneApp := FAppJob.AppVersion;
-  if (FPhoneWin = nil) or not FPhoneWin.Visible then
-    FToast.Show(FAppNote);
+    Peer.App := FAppJob.AppVersion;
+  if ((FPhoneWin = nil) or not FPhoneWin.Visible) and (Peer.AppNote <> '') then
+    FToast.Show(Peer.AppNote);
   FAppJob.Drop;
   FAppJob := nil;
+  FAppTo := nil;
 end;
 
 // With the question about them, if there is one.
 procedure TfrmMain.DropPhoneChanges;
 begin
   FFromPhone := nil;
+  FFromPeer := nil;
   FPhoneMaster := '';
   FAsksMaster := False;
   FBar.Hide('master');
@@ -1884,10 +2035,9 @@ end;
 procedure TfrmMain.WatchSending;
 var
   Data: TBytes;
-  Phone: TPhone;
-  Index: integer;
+  Peer: TPeer;
 begin
-  if (FAppJob <> nil) or (FAppDue and (FSending = nil)) then
+  if (FAppTo <> nil) and (FSending = nil) then
   begin
     WatchApp;
     Exit;
@@ -1899,10 +2049,13 @@ begin
   end;
   if FSending = nil then
   begin
-    if (FSendAt = 0) or (GetTickCount64 < FSendAt) or DialogOpen then
+    if DialogOpen then
       Exit;
-    FSendAt := 0;
-    if not FPhoneSyncs or not PhoneReady(Phone, Index) then
+    Peer := FPhones.NextDue(GetTickCount64);
+    if Peer = nil then
+      Exit;
+    Peer.SendAt := 0;
+    if not FPhoneSyncs or not PeerReady(Peer) then
       Exit;
     try
       Data := ReadFileBytes(FVaultFile);
@@ -1910,8 +2063,8 @@ begin
       on E: Exception do
       begin
         // a drive that was unplugged, for example; it is tried again later
-        FSyncNote := 'The vault file could not be read: ' + WithoutFolder(E.Message);
-        SendSoon(SyncMinutes * 60000);
+        Peer.Note := 'The vault file could not be read: ' + WithoutFolder(E.Message);
+        SendTo(Peer, SyncMinutes * 60000);
         Exit;
       end;
     end;
@@ -1920,72 +2073,78 @@ begin
     begin
       FSendStarted := GetTickCount64;
       FSendText := FVault.RevisionText;
-      FSending := TSendJob.Create(Phone, Data, FMerged, AttachmentFiles, FVault.AttachmentDir);
+      FSendTo := Peer;
+      FSending := TSendJob.Create(Peer.Phone, Data, Peer.Merged, AttachmentFiles, FVault.AttachmentDir);
     end
     else
-      FSyncNote := 'The vault file changed on disk. Lock and unlock Agneta first.';
+      Peer.Note := 'The vault file changed on disk. Lock and unlock Agneta first.';
     Exit;
   end;
+  Peer := FSendTo;
   if not (FSending.Step in [psDone, psFailed]) then
   begin
-    // the phone fell silent in the middle of it
-    if GetTickCount64 - FSendStarted > 5 * 60000 then
+    // the phone fell silent in the middle of it; many files may take long
+    if GetTickCount64 - Max(FSendStarted, FSending.LastMove) > 5 * 60000 then
     begin
       StopSending;
-      FSyncNote := 'The phone stopped answering.';
-      WriteLog(FSyncNote);
-      SendSoon(SyncMinutes * 60000);
+      Peer.Note := Peer.Phone.Name + ' stopped answering.';
+      WriteLog(Peer.Note);
+      SendTo(Peer, SyncMinutes * 60000);
     end;
     Exit;
   end;
   if FSending.AppVersion <> '' then
   begin
-    FPhoneApp := FSending.AppVersion;
+    Peer.App := FSending.AppVersion;
     FAppVersion := VersionOfApp(PhoneAppFile);
     // asked for on the phone, it goes without a question here
-    if FSending.AsksApp and IsNewer(FAppVersion, FPhoneApp) then
+    if FSending.AsksApp and IsNewer(FAppVersion, Peer.App) then
     begin
       WriteLog('The phone asked for a newer version of the app.');
-      SendAppSoon(nil);
+      StartApp(Peer);
     end
     else
       OfferApp;
   end;
   if FSending.Step = psFailed then
   begin
-    if FSendAt = 0 then
-      SendSoon(SyncMinutes * 60000);
+    if Peer.SendAt = 0 then
+      SendTo(Peer, SyncMinutes * 60000);
     // not again for each try
-    if FSyncNote <> FSending.Problem then
+    if Peer.Note <> FSending.Problem then
       WriteLog(FSending.Problem);
-    FSyncNote := FSending.Problem;
+    Peer.Note := FSending.Problem;
   end
   else
   begin
-    if FSyncNote <> '' then
-      WriteLog('The phone was reached again.');
-    FSyncNote := '';
+    if Peer.Note <> '' then
+      WriteLog(Peer.Phone.Name + ' was reached again.');
+    Peer.Note := '';
     if FSending.Outcome = deSent then
-      WriteLog(Format('%s went to the phone in %.1f seconds.', [FSendText, (GetTickCount64 - FSendStarted) / 1000]));
+      WriteLog(Format('%s went to %s in %.1f seconds.', [FSendText, Peer.Phone.Name, (GetTickCount64 - FSendStarted) / 1000]));
     if FSending.FilesSent + FSending.FilesGot > 0 then
       WriteLog(Format('Files of attachments: %d went to the phone, %d came from it.', [FSending.FilesSent, FSending.FilesGot]));
     if FSending.FilesProblem <> '' then
       Diag('Phone: the files did not go: ' + FSending.FilesProblem);
     case FSending.Outcome of
       // another call follows, and that one brings the two together
-      deChanges: FFromPhone := FSending.Theirs;
-      deNotWanted: FSyncNote := 'The phone is set to unlock this computer only. Choose "Keep my passwords on this phone" there first.';
+      deChanges:
+      begin
+        FFromPhone := FSending.Theirs;
+        FFromPeer := Peer;
+      end;
+      deNotWanted: Peer.Note := 'The phone is set to unlock this computer only. Choose "Keep my passwords on this phone" there first.';
       else
       begin
-        FLastSync := Now;
-        FPhoneHas := FSendText;
+        Peer.LastSync := Now;
+        Peer.Has := FSendText;
         // the phone has this file now, and the next one follows it
-        FMerged := HexToBytes(Sha256Hex(FSending.Vault));
+        Peer.Merged := HexToBytes(Sha256Hex(FSending.Vault));
       end;
     end;
     // also when not wanted: the phone may be set to keep them later
-    if (FSending.Outcome in [deSent, deSame, deNotWanted]) and (FSendAt = 0) then
-      SendSoon(SyncMinutes * 60000);
+    if (FSending.Outcome in [deSent, deSame, deNotWanted]) and (Peer.SendAt = 0) then
+      SendTo(Peer, SyncMinutes * 60000);
   end;
   StopSending;
 end;
@@ -2017,26 +2176,18 @@ begin
   end;
 end;
 
-function TfrmMain.PhoneFile: string;
-begin
-  Result := ExtractFilePath(FVaultFile) + 'phone.key';
-end;
-
-// True when this vault can be opened by the phone this computer knows; Index
-// is its place among the keys.
-function TfrmMain.PhoneReady(out Phone: TPhone; out Index: integer): boolean;
+// True when this vault can be opened by that phone; Index is its place among
+// the keys.
+function TfrmMain.PeerReady(Peer: TPeer; out Index: integer): boolean;
 var
   Lock: TVaultLock;
   I: integer;
 begin
   Index := -1;
-  Result := LoadPhone(PhoneFile, Phone);
-  if not Result then
-    Exit;
   try
     Lock := FVault.LockInFile;
     for I := 0 to High(Lock.Keys) do
-      if (Lock.Keys[I].Kind = kkPhone) and SameBytes(Lock.Keys[I].Credential, Phone.ID) then
+      if (Lock.Keys[I].Kind = kkPhone) and SameBytes(Lock.Keys[I].Credential, Peer.Phone.ID) then
       begin
         Index := I;
         Exit(True);
@@ -2048,28 +2199,71 @@ begin
   Result := False;
 end;
 
-function TfrmMain.PhoneReady: boolean;
+function TfrmMain.PeerReady(Peer: TPeer): boolean;
 var
-  Phone: TPhone;
   Index: integer;
 begin
-  Result := PhoneReady(Phone, Index);
+  Result := PeerReady(Peer, Index);
 end;
 
-function TfrmMain.TrySecret(const Secret: TBytes; out AMessage: string): boolean;
+// Any of the phones opens this vault.
+function TfrmMain.PhoneReady: boolean;
 var
-  Phone: TPhone;
+  I: integer;
+begin
+  for I := 0 to FPhones.Count - 1 do
+    if PeerReady(FPhones[I]) then
+      Exit(True);
+  Result := False;
+end;
+
+// The one the phone window is about, or nil without a phone.
+function TfrmMain.PickedPeer: TPeer;
+var
+  I: integer;
+begin
+  I := 0;
+  if FPhoneWin <> nil then
+    I := FPhoneWin.Picked;
+  if (I < 0) or (I >= FPhones.Count) then
+    I := 0;
+  if FPhones.Count = 0 then
+    Result := nil
+  else
+    Result := FPhones[I];
+end;
+
+function TfrmMain.GetPhoneState: string;
+begin
+  Result := '';
+  if FPhones <> nil then
+    Result := FPhones.State;
+end;
+
+procedure TfrmMain.SetPhoneState(const Value: string);
+begin
+  if FPhones <> nil then
+    FPhones.State := Value;
+end;
+
+function TfrmMain.TrySecret(const Phone: TPhone; const Secret: TBytes; out AMessage: string): boolean;
+var
+  Peer: TPeer;
   Index: integer;
 begin
   Result := False;
-  AMessage := 'The phone does not open this vault. Connect it again with Phone in the menu.';
-  if not PhoneReady(Phone, Index) then
+  AMessage := Phone.Name + ' does not open this vault. Connect it again with Phone in the menu.';
+  Peer := FPhones.Find(Phone.ID);
+  if (Peer = nil) or not PeerReady(Peer, Index) then
     Exit;
   try
     FVault.LoadWithKey(Index, Secret);
+    WipePhoneSecret;
     FPhoneSecret := Copy(Secret);
+    FSecretOf := Copy(Phone.ID);
+    Peer.LastUnlock := Now;
     Result := True;
-    WriteLog('Unlocked with the phone.');
+    WriteLog('Unlocked with ' + Phone.Name + '.');
     Diag('Unlocked with the phone.');
   except
     on E: Exception do
@@ -2086,21 +2280,25 @@ function TfrmMain.UnlockNear(const ARect: TRect): boolean;
 var
   Dlg: TfrmPasswordInput;
   Phone: TPhone;
-  Index: integer;
+  Phones: TPhones;
 begin
   if not FLocked then
     Exit(True);
   Dlg := TfrmPasswordInput.Create(nil);
   try
     Dlg.OnCheck := @TryPassword;
-    if FPhoneUnlocks and PhoneReady(Phone, Index) then
+    Phones := nil;
+    for Phone in FPhones.ByUse do
+      if PeerReady(FPhones.Find(Phone.ID)) then
+        Insert(Phone, Phones, Length(Phones));
+    if FPhoneUnlocks and (Phones <> nil) then
     begin
       // the held line stays, so the radio is already connected for the call
       StopSending;
       FAppJob.Drop;
       FAppJob := nil;
-      FAppDue := False;
-      Dlg.AskPhone(Phone, @TrySecret);
+      FAppTo := nil;
+      Dlg.AskPhones(Phones, @TrySecret);
     end;
     Dlg.PositionNear(ARect);
     Result := Dlg.ShowModal = mrOk;
@@ -2157,6 +2355,7 @@ begin
     Exit;
   Diag('Locked.');
   FLockDue := False;
+  FKeyAsked := False;
   if FPhoneWin <> nil then
     FPhoneWin.Hide;
   FBar.Hide('app');
@@ -2169,6 +2368,7 @@ begin
   if FPictures.Unsaved then
     SaveVault;
   FPictures.Clear;
+  DropOpenedFiles;
   if FUnsaved and (FDraft = nil) then
   begin
     FDraft := FVault.Sealed;
@@ -2181,7 +2381,7 @@ begin
   FPicked := nil;
   DropPhoneChanges;
   WipePhoneSecret;
-  FMerged := nil;
+  FPhones.ForgetMerged;
   FAudit := nil;
   FCodes := nil;
   grdCodes.RowCount := 0;
@@ -2359,15 +2559,16 @@ begin
     if (Dlg.ShowModal <> mrOk) or FileExists(FVaultFile) then
       Exit;
     try
-      SavePhone(PhoneFile, Dlg.Phone);
+      FPhones.Keep(Dlg.Phone);
       WriteFileSafely(FVaultFile, Dlg.Vault);
       FEye.MarkOwnWrite(FVaultFile);
-      FPhoneSecret := Dlg.Secret;
+      FPhoneSecret := Copy(Dlg.Secret);
+      FSecretOf := Copy(Dlg.Phone.ID);
       Diag('Set up from the phone.');
       ShowLock;
       lblLockInfo.Caption := 'Your passwords are here. Type the master password once, and this computer is set up.';
       // the phone let this computer in: no master password needed
-      if TrySecret(Dlg.Secret, Msg) then
+      if TrySecret(Dlg.Phone, Dlg.Secret, Msg) then
       begin
         WriteLog('This computer was set up with the phone, which let it in.');
         AfterUnlock;
@@ -2455,7 +2656,7 @@ begin
     Ask('Master password changed', 'The vault has a new key, so the security keys do not open it any more. ' + 'Add them again in the settings, under Security keys.',
       mtInformation, [mrOk, 'OK']);
   if HadPhone then
-    ForgetPhone(True);
+    ResetPhones;
   if HadWords then
   begin
     if Ask('Master password changed', 'The vault has a new key, and the recovery words do not open it any more. Make new ones now?' +
@@ -2481,7 +2682,7 @@ begin
     Exit;
   WriteLog('The vault has a new key.');
   if HadPhone then
-    ForgetPhone(True);
+    ResetPhones;
 end;
 
 // The vault keeps the ways in it had when this one cannot be saved.
@@ -2634,7 +2835,7 @@ begin
       Exit;
     WriteLog('The master password was changed after the recovery words.');
     if HadPhone then
-      ForgetPhone(True);
+      ResetPhones;
     Ask('New master password', 'The vault has a new master password and a new key. The recovery words do not open it any more: ' +
       'make new ones in the settings, under Recovery words, and destroy the old paper.' + BoolToStr(HadPhone, LineEnding + LineEnding +
       'Connect the phone again too.', ''), mtInformation, [mrOk]);
@@ -2681,27 +2882,51 @@ end;
 // Where the app, the connection and the passwords stand.
 procedure TfrmMain.ShowPhone;
 var
-  Phone: TPhone;
-  Index: integer;
-  Ready: boolean;
-  Sync: string;
+  Peer: TPeer;
+  Ready, IsOld: boolean;
+  App, Sync, Line: string;
+  Lines: array of string;
+  I: integer;
 begin
   if FPhoneWin = nil then
     Exit;
+  Lines := nil;
+  for I := 0 to FPhones.Count - 1 do
+  begin
+    Peer := FPhones[I];
+    Line := Peer.Phone.Name;
+    if not PeerReady(Peer) then
+      Line := Line + ': connect it again'
+    else
+    begin
+      if Peer.IsNear then
+        Line := Line + ' · near';
+      if Peer.LastSync > 0 then
+        Line := Line + ' · synced ' + TimeAgo(Peer.LastSync, Now);
+    end;
+    Insert(Line, Lines, I);
+  end;
+  FPhoneWin.ShowPhones(Lines);
+  Peer := PickedPeer;
+  App := '';
+  if Peer <> nil then
+    App := Peer.App;
+  Ready := (Peer <> nil) and PeerReady(Peer);
+  IsOld := Ready and (App <> '') and (App <> '0') and IsNewer(FAppVersion, App);
   if FAppVersion <> '' then
   begin
-    if FPhoneApp = '' then
+    if App = '' then
       FPhoneWin.lblApp.Caption := Format('Version %s is here, ready for the phone.', [FAppVersion])
-    else if not IsNewer(FAppVersion, FPhoneApp) then
-      FPhoneWin.lblApp.Caption := Format('The phone is up to date, with version %s.', [FPhoneApp])
-    else if FPhoneApp = '0' then
+    else if not IsNewer(FAppVersion, App) then
+      FPhoneWin.lblApp.Caption := Format('The phone is up to date, with version %s.', [App])
+    else if App = '0' then
       FPhoneWin.lblApp.Caption := Format('The phone has an older version. Version %s is here.', [FAppVersion])
     else
-      FPhoneWin.lblApp.Caption := Format('The phone has version %s. Version %s is here.', [FPhoneApp, FAppVersion]);
+      FPhoneWin.lblApp.Caption := Format('The phone has version %s. Version %s is here.', [App, FAppVersion]);
   end
   else
     FPhoneWin.lblApp.Caption := 'The file agneta.apk is missing in the folder of this program.';
-  if FAppJob <> nil then
+  if (FAppJob <> nil) and (FAppTo = Peer) then
   begin
     if FAppJob.Percent = 0 then
       FPhoneWin.lblApp.Caption := 'Calling the phone...'
@@ -2709,16 +2934,17 @@ begin
       FPhoneWin.lblApp.Caption := Format('Sending version %s to the phone: %d%%. This window can be closed; it goes on, and the status bar shows it.',
         [FAppVersion, FAppJob.Percent]);
   end
-  else if FAppDue then
+  else if (FAppTo <> nil) and (FAppTo = Peer) then
     FPhoneWin.lblApp.Caption := 'Calling the phone...'
-  else if CanSendApp and (FAppNote <> '') then
-    FPhoneWin.lblApp.Caption := FAppNote;
-  FPhoneWin.btnUpdate.Enabled := (FAppJob = nil) and not FAppDue;
+  else if IsOld and (Peer.AppNote <> '') then
+    FPhoneWin.lblApp.Caption := Peer.AppNote;
+  FPhoneWin.btnUpdate.Enabled := FAppTo = nil;
   FPhoneWin.btnApp.Enabled := FAppVersion <> '';
 
-  Ready := PhoneReady(Phone, Index);
   if Ready then
-    FPhoneWin.lblPhone.Caption := Format('%s is connected.', [Phone.Name])
+    FPhoneWin.lblPhone.Caption := Format('%s is connected.', [Peer.Phone.Name])
+  else if Peer <> nil then
+    FPhoneWin.lblPhone.Caption := Peer.Phone.Name + ' does not open this vault any more. Connect it again.'
   else if VaultHasPhone then
     FPhoneWin.lblPhone.Caption := 'A phone opens this vault, but this computer does not know how to call it. Connect it again.'
   else if BluetoothWorks then
@@ -2730,26 +2956,26 @@ begin
 
   if not FPhoneSyncs then
     Sync := 'Off. Each keeps its own changes.'
-  else if (FSending <> nil) and (FAppJob = nil) then
+  else if (FSending <> nil) and (FSendTo = Peer) then
     Sync := 'Calling the phone...'
-  else if FFromPhone <> nil then
+  else if (FFromPhone <> nil) and (FFromPeer = Peer) then
     Sync := BoolToStr(FAsksMaster, 'The vault on the phone has another master password.', 'Changes from the phone wait until the list is open here.')
-  else
+  else if Peer <> nil then
   begin
-    if FLastSync > 0 then
-      Sync := Format('Last in sync %s.', [TimeAgo(FLastSync, Now)])
+    if Peer.LastSync > 0 then
+      Sync := Format('Last in sync %s.', [TimeAgo(Peer.LastSync, Now)])
     else
       Sync := 'Not in sync yet.';
-    if FSyncNote <> '' then
-      Sync := Sync + ' ' + FSyncNote;
+    if Peer.Note <> '' then
+      Sync := Sync + ' ' + Peer.Note;
   end;
-  if (FNear <> nil) and FNear.Held then
+  if (Peer <> nil) and Peer.IsNear then
     Sync := Sync + ' The phone is near.';
   if not Ready then
     Sync := 'They go to the phone once it is connected.';
   FPhoneWin.lblSync.Caption := Sync;
-  FPhoneWin.btnSync.Enabled := FPhoneSyncs and (FSending = nil) and (FFromPhone = nil) and (FAppJob = nil);
-  FPhoneWin.ShowParts(Ready, Ready or VaultHasPhone, CanSendApp);
+  FPhoneWin.btnSync.Enabled := FPhoneSyncs and (FSending = nil) and (FFromPhone = nil) and (FAppTo = nil);
+  FPhoneWin.ShowParts(Ready, (Peer <> nil) or VaultHasPhone, IsOld);
 end;
 
 // Says once that there is a newer app for the phone.
@@ -2758,12 +2984,12 @@ begin
   if FLocked then
     Exit;
   FAppVersion := VersionOfApp(PhoneAppFile);
-  if not IsNewer(FAppVersion, FPhoneApp) then
+  if not CanSendApp then
     FBar.Hide('app')
   else if not FAppOffered then
   begin
     FAppOffered := True;
-    FBar.ShowQuestion(Format('Version %s of the phone app is here. The phone has an older one.', [FAppVersion]), mtInformation, [mrYes, 'Update...'], 'app');
+    FBar.ShowQuestion(Format('Version %s of the phone app is here. %s has an older one.', [FAppVersion, OutdatedPeer.Phone.Name]), mtInformation, [mrYes, 'Update...'], 'app');
   end;
 end;
 
@@ -2773,7 +2999,6 @@ begin
   if FPhoneSyncs <> FPhoneWin.chkSyncs.Checked then
   begin
     FPhoneSyncs := FPhoneWin.chkSyncs.Checked;
-    FSyncNote := '';
     if FPhoneSyncs then
       SendSoon(0)
     else
@@ -2785,20 +3010,17 @@ begin
   ShowPhone;
 end;
 
-// With KeepsID the next connection takes the place of this one on the phone.
-procedure TfrmMain.ForgetPhone(KeepsID: boolean);
+// The vault has a new key, which no phone opens. The next connection takes the
+// place of the present one on each phone.
+procedure TfrmMain.ResetPhones;
+var
+  I: integer;
 begin
   StopCalls;
-  FAppNote := '';
   DropPhoneChanges;
-  FMerged := nil;
   WipePhoneSecret;
-  if not KeepsID then
-    DeleteFile(PhoneFile);
-  FLastSync := 0;
-  FPhoneHas := '';
-  FPhoneApp := '';
-  FSyncNote := '';
+  for I := 0 to FPhones.Count - 1 do
+    FPhones[I].StartOver;
   ShowPhone;
 end;
 
@@ -2821,19 +3043,18 @@ procedure TfrmMain.ConnectPhone(Sender: TObject);
 var
   Dlg: TfrmPhone;
   Password: string;
-  Phone: TPhone;
+  Peer: TPeer;
   Lock: TVaultLock;
 begin
   Dlg := TfrmPhone.Create(nil);
   try
-    if LoadPhone(PhoneFile, Phone) then
-      Dlg.KnownID := Phone.ID;
+    Dlg.Known := FPhones.Phones;
     if not AskCurrentMaster(Password) then
       Exit;
     StopCalls;
     if Dlg.ShowModal <> mrOk then
     begin
-      // the phone from before is still the one
+      // those from before are still there
       SendSoon(3000);
       Exit;
     end;
@@ -2841,16 +3062,22 @@ begin
     AddSecurityKey(Lock, Dlg.Phone.ID, Dlg.Secret, kkPhone);
     if not SaveLock(Lock) then
       Exit;
-    FPhoneSecret := Dlg.Secret;
     try
-      SavePhone(PhoneFile, Dlg.Phone);
-      FLastSync := 0;
-      FPhoneApp := '';
-      FSyncNote := '';
+      DropPhoneChanges;
+      Peer := FPhones.Keep(Dlg.Phone);
+      // the vault may have been opened with another phone, which stays the one
+      // that locks it; without one, this is it
+      if (FPhoneSecret = nil) or SameBytes(FSecretOf, Peer.Phone.ID) then
+      begin
+        WipePhoneSecret;
+        FPhoneSecret := Copy(Dlg.Secret);
+        FSecretOf := Copy(Peer.Phone.ID);
+      end;
       ShowPhone;
       SendSoon(1000);
       WriteLog(Format('Paired with the phone %s.', [Dlg.Phone.Name]));
-      FToast.Show(Format('%s unlocks Agneta now. The master password still does too.', [Dlg.Phone.Name]));
+      FToast.Show(Format('%s unlocks Agneta now. The master password' + BoolToStr(FPhones.Count > 1, ' and your other phones still do', ' still does') +
+        ' too.', [Dlg.Phone.Name]));
     except
       on E: Exception do
         FBar.Show('The phone could not be remembered. ' + WithoutFolder(E.Message), mtError, [], 'phone');
@@ -2869,14 +3096,60 @@ end;
 
 procedure TfrmMain.ShutOutPhone(Sender: TObject);
 var
-  Password: string;
+  Password, PhoneName: string;
+  Peer: TPeer;
+  Lock: TVaultLock;
+  Answer: TModalResult;
+  I, Others: integer;
 begin
-  // the same password with a new data key
-  if not AskCurrentMaster(Password) or not SetMaster(Password) then
+  Peer := PickedPeer;
+  PhoneName := 'the phone';
+  Answer := mrYes;
+  if Peer <> nil then
+  begin
+    PhoneName := Peer.Phone.Name;
+    Answer := Ask('Forget ' + PhoneName, 'Do you still have ' + PhoneName + ' yourself? Then it is only disconnected, and nothing else changes.' +
+      LineEnding + LineEnding + 'If it is lost or somebody else has it, the vault gets a new key. Other phones, security keys and recovery words have to be set up again after that.'
+      + LineEnding + LineEnding + 'Passwords it already has stay on it until they are removed there.', mtConfirmation, [mrNo, 'I have it',
+      mrYes, 'It is gone', mrCancel, 'Cancel']);
+  end;
+  if (Answer <> mrYes) and (Answer <> mrNo) then
     Exit;
-  ForgetPhone;
-  WriteLog('The phone was forgotten.');
-  FToast.Show('The phone no longer opens the vault. Passwords it already has stay on it until you remove them there.');
+  if Answer = mrNo then
+  begin
+    Lock := FVault.Lock;
+    RemoveSecurityKey(Lock, Peer.Phone.ID);
+    if not SaveLock(Lock) then
+      Exit;
+  end
+  // the same password with a new data key
+  else if not AskCurrentMaster(Password) or not SetMaster(Password) then
+    Exit;
+  StopCalls;
+  DropPhoneChanges;
+  if Peer <> nil then
+  begin
+    if SameBytes(FSecretOf, Peer.Phone.ID) then
+      WipePhoneSecret;
+    FPhones.Drop(Peer);
+  end;
+  WriteLog(PhoneName + ' was forgotten.');
+  Others := 0;
+  if Answer = mrYes then
+  begin
+    // the phone that opened the vault this time can stay
+    if KeepPhoneKey then
+      SaveVault;
+    for I := 0 to FPhones.Count - 1 do
+      if not PeerReady(FPhones[I]) then
+      begin
+        FPhones[I].StartOver;
+        Inc(Others);
+      end;
+  end;
+  SendSoon(3000);
+  ShowPhone;
+  FToast.Show(UpperCase(PhoneName[1]) + Copy(PhoneName, 2, MaxInt) + ' no longer opens the vault.' + BoolToStr(Others > 0, ' Connect your other phones again.', ''));
 end;
 
 procedure TfrmMain.VaultFileChanged(Sender: TObject; const FileName: string; Change: TFileEyeChange);
@@ -2923,9 +3196,19 @@ begin
     begin
       FAsksMaster := False;
       FFromPhone := nil;
-      SendSoon(SyncMinutes * 60000);
+      SendTo(FFromPeer, SyncMinutes * 60000);
+      FFromPeer := nil;
     end;
   end;
+  if Key = 'add' then
+    if (Answer = mrYes) and not FLocked and not DialogOpen and (FToAdd <> nil) then
+    begin
+      mnuNewLoginClick(mnuNewNote);
+      edtName.Text := ChangeFileExt(ExtractFileName(FToAdd[0]), '');
+      AddWaiting(0);
+    end
+    else if Answer = mrCancel then
+      FToAdd := nil;
   if (Key = 'update') and (Answer = mrYes) and not DialogOpen then
     mnuUpdateClick(nil);
   if (Key = 'browser') and (Answer = mrRetry) and not DialogOpen then
@@ -2944,7 +3227,7 @@ begin
   if not LeaveEntry then
     Exit;
   DropEntry;
-  FMerged := nil;
+  FPhones.ForgetMerged;
   Msg := '';
   try
     FVault.Reload;
@@ -3976,6 +4259,8 @@ begin
   ShowFiles;
   scrEntry.VertScrollBar.Position := 0;
   ShowPage(pgEntry);
+  if (FToAdd <> nil) and not IsNew and (Entry.Deleted = '') then
+    Application.QueueAsyncCall(@AskAddHere, 0);
 end;
 
 // The boxes of a card or a person, nil for the others.
@@ -4111,6 +4396,8 @@ end;
 
 procedure TfrmMain.DropEntry;
 begin
+  if FFilesWin <> nil then
+    FFilesWin.Drop;
   if FIsNew then
     FEntry.Free;
   FIsNew := False;
@@ -4374,7 +4661,7 @@ begin
   mnuHistory.Enabled := mnuHistory.Count > 0;
   mnuPrograms.Clear;
   for I := 0 to High(FEntry.Programs) do
-    AddItem(mnuPrograms, 'Stop offering it in ' + FEntry.Programs[I], I, @ProgramClick);
+    AddItem(mnuPrograms, 'Stop offering it in ' + ProgramShown(FEntry.Programs[I]), I, @ProgramClick);
   mnuPrograms.Enabled := mnuPrograms.Count > 0;
   // a card or a person is in no program, and has no password to change
   mnuPrograms.Visible := FieldsOf(FEntry) = nil;
@@ -4451,8 +4738,14 @@ begin
     lstFiles.Items.Add(Format('%s  (%.0n KB)', [FEntry.Attachments[I].Name, FEntry.Attachments[I].Size / 1024]));
   lblFiles.Caption := BoolToStr(lstFiles.Count > 0, 'Attachments', 'Attachments: drop files here');
   lstFiles.Visible := lstFiles.Count > 0;
-  btnFileSave.Visible := lstFiles.Count > 0;
+  btnFilesView.Visible := lstFiles.Count > 1;
   btnFileRemove.Visible := lstFiles.Count > 0;
+  // the big window follows a file that is added or taken off
+  if (FFilesWin <> nil) and FFilesWin.Visible then
+    if lstFiles.Count > 0 then
+      ViewFiles(Max(0, Min(FViewAt, lstFiles.Count - 1)))
+    else
+      FFilesWin.Drop;
   if lstFiles.Count > 0 then
   begin
     lstFiles.ItemIndex := 0;
@@ -4462,18 +4755,20 @@ begin
     pnlFiles.Height := pnlFilesTop.Height;
 end;
 
-procedure TfrmMain.AttachFiles(const Names: array of string);
+// The files that went in and were saved with the vault.
+function TfrmMain.AttachFiles(const Names: array of string): TStringArray;
 var
   Source: string;
-  Added: integer;
+  Added: TStringArray;
 begin
-  Added := 0;
+  Result := nil;
+  Added := nil;
   Screen.Cursor := crHourGlass;
   try
     for Source in Names do
     try
       FVault.Attach(FEntry, Source);
-      Inc(Added);
+      Insert(Source, Added, Length(Added));
     except
       on E: Exception do
         FBar.Show(E.Message, mtError, [], 'attach');
@@ -4481,15 +4776,166 @@ begin
   finally
     Screen.Cursor := crDefault;
   end;
-  if Added = 0 then
+  if Added = nil then
     Exit;
   FEdited := True;
   if StoreEntry then
-    if Added = 1 then
+  begin
+    Result := Added;
+    // from the menu of the file manager, the question about the originals follows
+    if FToAdd <> nil then
+    else if Length(Added) = 1 then
       FToast.Show('Attached. The file it came from is still where it was.')
     else
-      FToast.Show(Format('%d files attached. They are still where they were, too.', [Added]));
+      FToast.Show(Format('%d files attached. They are still where they were, too.', [Length(Added)]));
+  end;
   ShowFiles;
+end;
+
+{ Add to Agneta Vault, from the menu of the file manager }
+
+// The files wait for the vault to be open, then for a new entry or one that is
+// opened.
+procedure TfrmMain.OfferAdding;
+var
+  What: string;
+begin
+  if (FToAdd = nil) or FLocked then
+    Exit;
+  if Length(FToAdd) = 1 then
+    What := '"' + ExtractFileName(FToAdd[0]) + '" is'
+  else
+    What := Format('%d files are', [Length(FToAdd)]);
+  FBar.ShowQuestion(What + ' ready to go into the vault. Open an entry to add it there, or make a new one.', mtInformation,
+    [mrYes, 'New entry', mrCancel, 'Cancel'], 'add');
+  // an entry that is open already is asked about at once
+  if (Screens.PageIndex = pgEntry.PageIndex) and (FEntry <> nil) and not FIsNew and (FEntry.Deleted = '') then
+    Application.QueueAsyncCall(@AskAddHere, 0);
+end;
+
+procedure TfrmMain.AskAddHere(Data: PtrInt);
+var
+  What: string;
+begin
+  if (FToAdd = nil) or FLocked or DialogOpen or (Screens.PageIndex <> pgEntry.PageIndex) or (FEntry = nil) or FIsNew then
+    Exit;
+  if Length(FToAdd) = 1 then
+    What := '"' + ExtractFileName(FToAdd[0]) + '"'
+  else
+    What := Format('the %d files', [Length(FToAdd)]);
+  if Ask('Add to the vault', Format('Add %s to "%s"?', [What, FEntry.Title]), mtConfirmation, [mrYes, 'Add', mrCancel, 'Not here']) = mrYes then
+    AddWaiting(0);
+end;
+
+// Into the entry that is open, a new one or one picked.
+procedure TfrmMain.AddWaiting(Data: PtrInt);
+var
+  Added: TStringArray;
+begin
+  if (FToAdd = nil) or FLocked or (FEntry = nil) then
+    Exit;
+  FBar.Hide('add');
+  try
+    Added := AttachFiles(FToAdd);
+  finally
+    FToAdd := nil;
+  end;
+  if Added <> nil then
+    OfferRemoval(Added);
+end;
+
+// Only a file the vault gives back the same, byte for byte, may go. Deleting
+// it is not shredding it: on an SSD or a stick a copy can stay where the
+// system cannot reach it.
+procedure TfrmMain.OfferRemoval(const Files: TStringArray);
+var
+  Checked, Failed: TStringArray;
+  Path, Sum, What: string;
+  I: integer;
+  Found: boolean;
+begin
+  Checked := nil;
+  for Path in Files do
+  try
+    Sum := Sha256Hex(ReadFileBytes(Path, MaxAttachmentSize));
+    Found := False;
+    for I := 0 to High(FEntry.Attachments) do
+      if FEntry.Attachments[I].Sha256 = Sum then
+      begin
+        // the same way it is read later, from the sealed file
+        FVault.AttachmentData(FEntry, I);
+        Found := True;
+        Break;
+      end;
+    if Found then
+      Insert(Path, Checked, Length(Checked));
+  except
+    // it is not offered then
+  end;
+  if Checked = nil then
+  begin
+    FToast.Show('Attached. The original is still where it was.');
+    Exit;
+  end;
+  if Length(Checked) = 1 then
+    What := Format('"%s" is sealed in the vault, and read back the same. Delete the original from this computer?', [ExtractFileName(Checked[0])])
+  else
+    What := Format('The %d files are sealed in the vault, and read back the same. Delete the originals from this computer?', [Length(Checked)]);
+  if Ask('Delete the original', What + LineEnding + LineEnding +
+    'It is deleted, not shredded: a copy can stay on the drive until the space is used again. A tool such as BleachBit can wipe the free space.',
+    mtConfirmation, [mrYes, 'Delete', mrNo, 'Keep it']) <> mrYes then
+  begin
+    FToast.Show('Attached. The original is still where it was.');
+    Exit;
+  end;
+  Failed := nil;
+  for Path in Checked do
+    if not DeleteFile(Path) then
+      Insert(ExtractFileName(Path), Failed, Length(Failed));
+  if Failed <> nil then
+    FBar.Show('Could not delete ' + string.Join(', ', Failed) + '. It is in the vault all the same.', mtWarning, [], 'attach')
+  else if Length(Checked) = 1 then
+    FToast.Show('In the vault, and the original is deleted.')
+  else
+    FToast.Show('In the vault, and the originals are deleted.');
+end;
+
+// The entry in the menu of the file manager, for the program where it is now:
+// a stick may be somewhere else each time.
+function TfrmMain.FileMenu: TFileAssMenu;
+begin
+  if FFileMenu = nil then
+  begin
+    FFileMenu := TFileAssMenu.Create(Self);
+    FFileMenu.Caption := 'Add to Agneta Vault';
+    FFileMenu.ShowOn := [fmpFile];
+    FFileMenu.ExecutablePath := ProgramFile;
+    FFileMenu.Arguments := AddOption;
+    FFileMenu.Hint := 'Seals the file in the Agneta vault';
+    FFileMenu.MenuID := 'agneta.addtovault';
+  end;
+  Result := FFileMenu;
+end;
+
+procedure TfrmMain.chkFileMenuClick(Sender: TObject);
+var
+  Outcome: TFileAssResult;
+begin
+  if FFilling then
+    Exit;
+  if chkFileMenu.Checked then
+    Outcome := FileMenu.Install
+  else
+    Outcome := FileMenu.Uninstall;
+  if Outcome.Succeeded then
+    Exit;
+  FBar.Show(Outcome.Message, mtError, [], 'filemenu');
+  FFilling := True;
+  try
+    chkFileMenu.Checked := FileMenu.GetStatus in [fasFullyRegistered, fasPartiallyRegistered];
+  finally
+    FFilling := False;
+  end;
 end;
 
 procedure TfrmMain.btnFileAddClick(Sender: TObject);
@@ -4559,33 +5005,194 @@ begin
   (TCrossDragDropTarget(Sender).Control as TCustomEdit).SelText := AText;
 end;
 
-procedure TfrmMain.btnFileSaveClick(Sender: TObject);
+procedure TfrmMain.btnFilesViewClick(Sender: TObject);
 begin
-  if lstFiles.ItemIndex < 0 then
+  ViewFiles(Max(0, lstFiles.ItemIndex));
+end;
+
+procedure TfrmMain.lstFilesMouseUp(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: integer);
+var
+  I: integer;
+begin
+  if Button <> mbLeft then
     Exit;
-  dlgSaveFile.FileName := ExtractFileName(FEntry.Attachments[lstFiles.ItemIndex].Name);
-  if not PickFile(dlgSaveFile) then
-    Exit;
-  try
-    WriteFileSafely(dlgSaveFile.FileName, FVault.AttachmentData(FEntry, lstFiles.ItemIndex));
-    FToast.Show('Saved. That copy is not encrypted.');
-  except
-    on E: Exception do
-      FBar.Show(E.Message, mtError, [], 'attach');
+  I := lstFiles.ItemAtPos(Point(X, Y), True);
+  if I >= 0 then
+    ViewFiles(I);
+end;
+
+procedure TfrmMain.lstFilesKeyDown(Sender: TObject; var Key: word; Shift: TShiftState);
+begin
+  if (Key = VK_RETURN) and (lstFiles.ItemIndex >= 0) then
+  begin
+    ViewFiles(lstFiles.ItemIndex);
+    Key := 0;
   end;
 end;
 
+procedure TfrmMain.ViewFiles(Start: integer);
+begin
+  if (FEntry = nil) or (Length(FEntry.Attachments) = 0) then
+    Exit;
+  if FFilesWin = nil then
+    FFilesWin := TfrmFiles.Create(Self);
+  FFilesWin.ShowFiles(Trim(edtName.Text), FEntry.Attachments, Start, @FileData, @SaveAttachment, @OpenAttachment, @RemoveAttachment);
+end;
+
+function TfrmMain.FileData(Index: integer): TBytes;
+begin
+  if (FEntry = nil) or (Index < 0) or (Index > High(FEntry.Attachments)) then
+    raise EVaultError.Create('The file is no longer in this entry.');
+  Result := FVault.AttachmentData(FEntry, Index);
+end;
+
+procedure TfrmMain.SaveAttachment(Index: integer);
+var
+  Data: TBytes;
+begin
+  if (FEntry = nil) or (Index < 0) or (Index > High(FEntry.Attachments)) then
+    Exit;
+  dlgSaveFile.FileName := ExtractFileName(FEntry.Attachments[Index].Name);
+  if not PickFile(dlgSaveFile) then
+    Exit;
+  Data := nil;
+  try
+    try
+      Data := FileData(Index);
+      WriteFileSafely(dlgSaveFile.FileName, Data);
+      FToast.Show('Saved. That copy is not encrypted.');
+    except
+      on E: Exception do
+        Ask('Save', E.Message, mtError, [mrOk, 'OK']);
+    end;
+  finally
+    if Data <> nil then
+      FillChar(Data[0], Length(Data), 0);
+  end;
+end;
+
+// The copy goes to a folder of its own that Agneta empties at the lock. On
+// Linux that folder is in memory; elsewhere it is on the disk until then.
+procedure TfrmMain.OpenAttachment(Index: integer);
+var
+  FileName, Folder, Message: string;
+  Data: TBytes;
+begin
+  if (FEntry = nil) or (Index < 0) or (Index > High(FEntry.Attachments)) then
+    Exit;
+  FileName := ExtractFileName(StringReplace(FEntry.Attachments[Index].Name, '\', '/', [rfReplaceAll]));
+  Message := Format('"%s" opens in the program your system has for it. That program can read it, and some programs keep a copy or a small picture of what they open.',
+    [FileName]) + LineEnding + LineEnding + 'Agneta takes its own copy away when it locks.';
+  {$IFNDEF LINUX}
+  Message := Message + ' Until then the copy is on this computer''s disk, not encrypted.';
+  {$ENDIF}
+  if Ask('Open with the system', Message, mtConfirmation, [mrYes, 'Open', mrCancel, 'Cancel']) <> mrYes then
+    Exit;
+  if FEntry = nil then
+    Exit;
+  Data := nil;
+  try
+    try
+      Data := FileData(Index);
+      Folder := OpenFilesFolder + IntToHex(Random($7FFFFFFF), 8) + PathDelim;
+      if not ForceDirectories(Folder) then
+        raise EVaultError.Create('Agneta could not make a folder for the copy.');
+      {$IFDEF UNIX}
+      fpChmod(OpenFilesFolder, &700);
+      {$ENDIF}
+      WriteFileSafely(Folder + FileName, Data);
+      if FOpenedFiles = nil then
+        FOpenedFiles := TStringList.Create;
+      FOpenedFiles.Add(Folder + FileName);
+      if not OpenDocument(Folder + FileName) then
+        Ask('Open with the system', 'No program on this computer opens this kind of file. Save it instead.', mtInformation, [mrOk, 'OK']);
+    except
+      on E: Exception do
+        Ask('Open with the system', E.Message, mtError, [mrOk, 'OK']);
+    end;
+  finally
+    if Data <> nil then
+      FillChar(Data[0], Length(Data), 0);
+  end;
+end;
+
+// Written over before it goes, and the folder too, with what an earlier run left.
+procedure TfrmMain.DropOpenedFiles;
+var
+  Info: TSearchRec;
+  Sub: TSearchRec;
+  Path: string;
+
+  procedure WipeFile(const FileName: string);
+  var
+    F: TFileStream;
+    Zeros: array[0..65535] of byte;
+    Left: int64;
+  begin
+    try
+      F := TFileStream.Create(FileName, fmOpenReadWrite or fmShareDenyNone);
+      try
+        FillChar(Zeros, SizeOf(Zeros), 0);
+        Left := F.Size;
+        while Left > 0 do
+        begin
+          F.WriteBuffer(Zeros, Min(Left, SizeOf(Zeros)));
+          Dec(Left, Min(Left, SizeOf(Zeros)));
+        end;
+      finally
+        F.Free;
+      end;
+    except
+      // a program may hold it open; it is deleted all the same
+    end;
+  end;
+
+begin
+  FreeAndNil(FOpenedFiles);
+  if not DirectoryExists(OpenFilesFolder) then
+    Exit;
+  if FindFirst(OpenFilesFolder + '*', faDirectory, Info) = 0 then
+  try
+    repeat
+      if (Info.Name = '.') or (Info.Name = '..') or ((Info.Attr and faDirectory) = 0) then
+        Continue;
+      Path := OpenFilesFolder + Info.Name + PathDelim;
+      if FindFirst(Path + '*', faAnyFile, Sub) = 0 then
+      try
+        repeat
+          if (Sub.Attr and faDirectory) = 0 then
+          begin
+            WipeFile(Path + Sub.Name);
+            DeleteFile(Path + Sub.Name);
+          end;
+        until FindNext(Sub) <> 0;
+      finally
+        FindClose(Sub);
+      end;
+      RemoveDir(Path);
+    until FindNext(Info) <> 0;
+  finally
+    FindClose(Info);
+  end;
+  RemoveDir(OpenFilesFolder);
+end;
+
 procedure TfrmMain.btnFileRemoveClick(Sender: TObject);
+begin
+  if lstFiles.ItemIndex >= 0 then
+    RemoveAttachment(lstFiles.ItemIndex);
+end;
+
+// From the entry's list, or from the big window, where the file is in sight.
+procedure TfrmMain.RemoveAttachment(Index: integer);
 var
   Attachment: TAttachment;
-  Index: integer;
   WasEdited: boolean;
 begin
-  if lstFiles.ItemIndex < 0 then
+  if (Index < 0) or (Index > High(FEntry.Attachments)) then
     Exit;
-  if Ask('Attachment', Format('Remove "%s" from this entry?', [FEntry.Attachments[lstFiles.ItemIndex].Name]), mtConfirmation, [mrYes, 'Remove', mrCancel]) <> mrYes then
+  if Ask('Attachment', Format('Delete "%s" from this entry?', [FEntry.Attachments[Index].Name]), mtConfirmation, [mrYes, 'Delete', mrCancel]) <> mrYes then
     Exit;
-  Index := lstFiles.ItemIndex;
   Attachment := FEntry.Attachments[Index];
   WasEdited := FEdited;
   FVault.RemoveAttachment(FEntry, Index);
@@ -4595,7 +5202,10 @@ begin
     FVault.PutBackAttachment(FEntry, Index, Attachment);
     FEdited := WasEdited;
   end;
+  // the big window goes on with the file after it
+  FViewAt := Index;
   ShowFiles;
+  FViewAt := -1;
 end;
 
 { The generator }
@@ -5155,6 +5765,9 @@ begin
     if RunsFromStick then
       chkAutostart.Caption := 'Start when this USB stick goes in, in the tray';
     chkAssociate.Visible := not RunsFromStick;
+    chkFileMenu.Checked := FileMenu.GetStatus in [fasFullyRegistered, fasPartiallyRegistered];
+    chkKeyAtOnce.Visible := SecurityKeyCount(FVault.Lock) > 0;
+    chkFileMenu.Visible := FileMenu.GetStatus <> fasUnavailable;
     chkAutostart.Visible := CanStartWithDesktop;
   finally
     FFilling := False;
@@ -5223,6 +5836,27 @@ var
   I: integer;
   Path: string;
 begin
+  if Parameters.IndexOf(AddOption) >= 0 then
+  begin
+    FToAdd := nil;
+    for I := 0 to Parameters.Count - 1 do
+      if Copy(Parameters[I], 1, 1) <> '-' then
+      begin
+        Path := Parameters[I];
+        if not FilenameIsAbsolute(Path) then
+          Path := ExpandFileName(AppendPathDelim(WorkingDirectory) + Path);
+        if FileExists(Path) and not DirectoryExists(Path) then
+          Insert(Path, FToAdd, Length(FToAdd));
+      end;
+    mnuTrayOpenClick(nil);
+    if FToAdd = nil then
+      Exit;
+    if FLocked then
+      FBar.Show('Unlock Agneta to put the file in the vault.', mtInformation, [], 'add')
+    else
+      OfferAdding;
+    Exit;
+  end;
   Path := '';
   for I := 0 to Parameters.Count - 1 do
     if (Path = '') and (Copy(Parameters[I], 1, 1) <> '-') then
@@ -5269,7 +5903,10 @@ begin
     FBar.Show('This vault has changes that are not saved yet. Unlock it once more before opening another.', mtWarning, [], 'draft');
     Exit;
   end;
+  StopCalls;
+  FreeAndNil(FPhones);
   FVaultFile := FileName;
+  FPhones := TPeers.Create(ExtractFilePath(FVaultFile));
   FVault.Free;
   FVault := TVault.Create(FVaultFile);
   FEye.Path := FVaultFile;
@@ -5426,8 +6063,15 @@ begin
     Field := Default(TLoginField);
   if not UnlockNear(Target.Rect) then
     Exit;
+  // the assistant takes the place of the small list
+  FPopup.Hide;
+  FWindowOffer := False;
+  FLastWindow := Target.Handle;
+  FLastTitle := Target.Title;
   FFoundIn := Target.ProcessID;
   FProgram := ProgramKey(Target.ProcessName, Target.ClassName);
+  FFoundTitle := Target.Title;
+  FFoundWindow := Target.Handle;
   First := nil;
   for Row in LoginsFor(FVault, Field, FProgram) do
     Insert(Row.ID, First, Length(First));
@@ -5448,9 +6092,181 @@ begin
 end;
 
 procedure TfrmMain.RememberProgram(Entry: TVaultEntry);
+var
+  Added: boolean;
 begin
-  if Entry.AddProgram(FProgram) then
+  Added := Entry.AddProgram(FProgram);
+  // and the window, to offer it there by itself the next time
+  if Entry.AddProgram(WindowMark(FProgram, FFoundTitle)) then
+    Added := True;
+  if Added then
     SaveVault;
+end;
+
+function TfrmMain.WindowClosed(Wnd: TWindowHandle): boolean;
+  {$IFDEF DARWIN}
+var
+  Info: TWindowInfo;
+  {$ENDIF}
+begin
+  {$IFDEF DARWIN}
+  Result := (WindowMgr <> nil) and not WindowMgr.GetWindowInfo(Wnd, Info);
+  {$ELSE}
+  Result := WindowGone(PtrUInt(Wnd));
+  {$ENDIF}
+end;
+
+procedure TfrmMain.TypeChosen(Entry: TVaultEntry);
+var
+  ID: string;
+  Tries: integer;
+begin
+  if (Entry = nil) or (WindowMgr = nil) or (FFoundWindow = 0) or (GetTickCount64 < FTypedAt + 1500) then
+    Exit;
+  FTypedAt := GetTickCount64;
+  ID := Entry.ID;
+  frmAutoInput.Clear(nil);
+  WindowMgr.ActivateWindow(FFoundWindow);
+  Tries := 0;
+  while (WindowNow <> FFoundWindow) and (Tries < 20) do
+  begin
+    Sleep(50);
+    Application.ProcessMessages;
+    Inc(Tries);
+  end;
+  Entry := FVault.Find(ID);
+  if FLocked or (Entry = nil) then
+    Exit;
+  if WindowNow <> FFoundWindow then
+  begin
+    FToast.Show('The window the login was looked up for is not in front, so nothing was typed.');
+    Exit;
+  end;
+  // the window puts the caret back in its box first
+  Sleep(400);
+  Inc(FDialogs);  // keeps the entry until the typing is done
+  try
+    FTyper.TypeText(Entry[efPassword], FFoundWindow);
+  finally
+    Dec(FDialogs);
+  end;
+  RememberProgram(Entry);
+end;
+
+// Another window came in front: one a login was typed into with the assistant
+// before gets the list of those logins, without the hotkey. Only the window in
+// front is looked at, and only when it changed; nothing of it is kept.
+procedure TfrmMain.WatchWindows(Sender: TObject);
+var
+  Wnd: TWindowHandle;
+  Info: TWindowInfo;
+  Mark: string;
+  Rows: TPopupRows;
+  Row: TPopupRow;
+  Entry: TVaultEntry;
+begin
+  // the assistant goes with the window it was opened for
+  if (frmAutoInput <> nil) and frmAutoInput.Visible and (FFoundWindow <> 0) and WindowClosed(FFoundWindow) then
+    frmAutoInput.Clear(nil);
+  if (WindowMgr = nil) or (FWatch = nil) then
+    Exit;
+  Wnd := WindowNow;
+  // Agneta's own windows come and go in between; back from them is no change
+  if (Wnd <> 0) and (WindowMgr.GetWindowPID(Wnd) = GetProcessID) then
+    Exit;
+  Mark := '';
+  if Wnd <> 0 then
+    Mark := WindowMgr.GetWindowTitle(Wnd);
+  if (Wnd = FLastWindow) and (Mark = FLastTitle) then
+    Exit;
+  FLastWindow := Wnd;
+  FLastTitle := Mark;
+  if (Wnd = 0) or (Wnd = FNotHere) or FPopup.Visible or DialogOpen or ((frmAutoInput <> nil) and frmAutoInput.Visible) then
+    Exit;
+  if not WindowMgr.GetWindowInfo(Wnd, Info) or (Info.ProcessID = GetProcessID) then
+    Exit;
+  // a box the accessibility service told of has a list of its own
+  if (FWatch.Current.Kind <> lfNone) and (longword(FWatch.Current.ProcessID) = Info.ProcessID) then
+    Exit;
+  Mark := WindowMark(ProgramKey(Info.ProcessName, Info.ClassName), Info.Title);
+  if Mark = '' then
+    Exit;
+  Rows := nil;
+  if FLocked then
+  begin
+    if not FileExists(FVault.FileName) or not FLockedMemory.KnowsWindow(Mark) then
+      Exit;
+    Row := Default(TPopupRow);
+    Row.Title := 'Unlock Agneta...';
+    Row.Command := pcUnlock;
+    Row.Detail := 'for the login used in this window';
+    Rows := [Row];
+  end
+  else
+    for Entry in FVault.Entries do
+      if (Entry.Deleted = '') and Entry.UsedIn(Mark) then
+      begin
+        Row := Default(TPopupRow);
+        Row.ID := Entry.ID;
+        Row.Command := pcNone;
+        Row.Title := Entry.Title;
+        Row.Detail := Entry[efUsername];
+        if Row.Detail = '' then
+          Row.Detail := '(no user name)';
+        Insert(Row, Rows, Length(Rows));
+      end;
+  if Rows = nil then
+    Exit;
+  // what is done most often: the password of the first, then Enter
+  if not FLocked then
+  begin
+    Row := Default(TPopupRow);
+    Row.Command := pcTypeEnter;
+    Row.Login := Rows[0].ID;
+    Row.Title := 'Type the password and press Enter';
+    if Length(Rows) > 1 then
+      Row.Detail := 'of ' + Rows[0].Title;
+    Insert(Row, Rows, 1);
+  end;
+  // the whole window is what it is for
+  FField := Default(TLoginField);
+  FField.ProcessID := Info.ProcessID;
+  FField.Bounds := Info.Rect;
+  FFieldWindow := Wnd;
+  FWindowOffer := True;
+  FProgram := ProgramKey(Info.ProcessName, Info.ClassName);
+  FFoundTitle := Info.Title;
+  FPopupAt := GetTickCount64;
+  FPopup.ShowRows('Logins used in this window', Rows, FField.Bounds, Info.ProcessID);
+end;
+
+// Where the caret is in that window, as the assistant does it.
+procedure TfrmMain.TypeIntoWindow(Entry: TVaultEntry; AndEnter: boolean);
+var
+  Wnd: TWindowHandle;
+begin
+  if GetTickCount64 < FTypedAt + 1500 then
+    Exit;
+  FTypedAt := GetTickCount64;
+  Wnd := FFieldWindow;
+  if (WindowMgr <> nil) and (WindowNow <> Wnd) then
+    WindowMgr.ActivateWindow(Wnd);
+  // the window puts the caret back in its box first
+  Sleep(400);
+  if WindowNow <> Wnd then
+    Exit;
+  Inc(FDialogs);  // keeps the entry until the typing is done
+  try
+    FTyper.TypeText(Entry[efPassword], Wnd);
+    // only into the same window, after all of it went there
+    if AndEnter and (WindowNow = Wnd) then
+    begin
+      Sleep(100);
+      KeyInput.Press(VK_RETURN);
+    end;
+  finally
+    Dec(FDialogs);
+  end;
 end;
 
 procedure TfrmMain.NavigateTo(Entry: TVaultEntry);
@@ -5547,6 +6363,7 @@ begin
   else if not chkAutoPopup.Checked then
   begin
     FreeAndNil(FWatch);
+    tmrSettle.Enabled := False;
     FPopup.Hide;
     FSave.Hide;
     FShelf.Clear;
@@ -5593,6 +6410,71 @@ begin
   end;
 end;
 
+// What the list depends on: the same again needs no new one.
+function TfrmMain.PopupKey(const Field: TLoginField): string;
+begin
+  Result := Format('%d|%s|%s|%s|%d|%d|%d', [Ord(Field.Kind), Field.Box.Bus, Field.Box.Path, Field.URL, Ord(Field.SigningUp), Ord(FLocked), Ord(FSave.Visible)]);
+end;
+
+function TfrmMain.PopupTooOften: boolean;
+begin
+  Result := (FPopupTimes[0] > 0) and (GetTickCount64 - FPopupTimes[0] < 3000);
+  // until it has been quiet for that long
+  if Result then
+    FPopupTimes[0] := GetTickCount64;
+  if Result and (GetTickCount64 >= FPopupToldAt) then
+  begin
+    FPopupToldAt := GetTickCount64 + 60000;
+    Diag('The list at a login box came up too often, and is held still.');
+  end;
+end;
+
+procedure TfrmMain.PopupShown(const Field: TLoginField);
+var
+  I: integer;
+begin
+  FPopupAt := GetTickCount64;
+  FPopupKey := PopupKey(Field);
+  for I := 0 to High(FPopupTimes) - 1 do
+    FPopupTimes[I] := FPopupTimes[I + 1];
+  FPopupTimes[High(FPopupTimes)] := FPopupAt;
+end;
+
+// Some pages take the focus from a box and give it back over and over. The
+// list stays where it is meanwhile, or nobody could click it.
+procedure TfrmMain.LoginFieldChanged(const Field: TLoginField);
+begin
+  tmrSettle.Enabled := False;
+  if FPopup.Visible and not FWindowOffer and (WindowNow = FFieldWindow) then
+  begin
+    if (Field.Kind <> lfNone) and (PopupKey(Field) = FPopupKey) then
+    begin
+      FField := Field;
+      FPopup.Follow(Field.Bounds);
+      Exit;
+    end;
+    if (Field.Kind = lfNone) or PopupTooOften then
+    begin
+      tmrSettle.Enabled := True;
+      Exit;
+    end;
+  end
+  else if (Field.Kind <> lfNone) and (FFollowID = '') and PopupTooOften then
+  begin
+    tmrSettle.Enabled := True;
+    Exit;
+  end;
+  OfferAt(Field);
+end;
+
+// Nothing changed for a moment, so now it counts.
+procedure TfrmMain.tmrSettleTimer(Sender: TObject);
+begin
+  tmrSettle.Enabled := False;
+  if FWatch <> nil then
+    OfferAt(FWatch.Current);
+end;
+
 // True when the page has a password box after this one.
 function HasPasswordBox(const Field: TLoginField): boolean;
 var
@@ -5606,7 +6488,7 @@ begin
   end;
 end;
 
-procedure TfrmMain.LoginFieldChanged(const Field: TLoginField);
+procedure TfrmMain.OfferAt(const Field: TLoginField);
 var
   Rows: TPopupRows;
   Row: TPopupRow;
@@ -5628,7 +6510,11 @@ var
   end;
 
 begin
+  // a box left somewhere is no reason to take the list of a window away
+  if FWindowOffer and FPopup.Visible and (Field.Kind = lfNone) then
+    Exit;
   FPopup.Hide;
+  FWindowOffer := False;
   tmrClick.Enabled := Field.Kind <> lfNone;
   if FLocked then
     ShowTrayState('LOCKED')
@@ -5677,7 +6563,7 @@ begin
       Rows := PageCode(Field);
     if Rows = nil then
       Exit;
-    FPopupAt := GetTickCount64;
+    PopupShown(Field);
     FPopup.ShowRows('One-time code for ' + Host, Rows, Field.Bounds, Field.ProcessID);
     Exit;
   end;
@@ -5738,7 +6624,7 @@ begin
       Heading := 'Not encrypted: ' + Heading;
   end;
   // only a browser has a list of its own
-  FPopupAt := GetTickCount64;
+  PopupShown(Field);
   if Field.OnWebPage then
     FPopup.ShowRows(Heading, Rows, Field.Bounds, Field.ProcessID)
   else
@@ -5852,9 +6738,18 @@ begin
   {$IFDEF DARWIN}
   // The click brought Agneta in front; what goes into the box needs the
   // browser back first.
-  if not FLocked and (((Row.ID <> '') and (Row.Command <> pcAlike)) or (Row.Command in [pcKeepCode, pcUnsavedCode, pcUnsaved])) then
+  if not FLocked and (((Row.ID <> '') and (Row.Command <> pcAlike)) or (Row.Command in [pcKeepCode, pcUnsavedCode, pcUnsaved, pcTypeEnter])) then
     BringBack(FField.ProcessID);
   {$ENDIF}
+  if Row.Command = pcTypeEnter then
+  begin
+    Entry := nil;
+    if FWindowOffer and not FLocked then
+      Entry := FVault.Find(Row.Login);
+    if Entry <> nil then
+      TypeIntoWindow(Entry, True);
+    Exit;
+  end;
   if Row.ID = '' then
   begin
     if Row.Command = pcNewPassword then
@@ -5886,6 +6781,15 @@ begin
     else if UnlockNear(FField.Bounds) and (WindowMgr <> nil) and (FFieldWindow <> 0) then
       // back to the box, which brings the list up again
       WindowMgr.ActivateWindow(FFieldWindow);
+    Exit;
+  end;
+  if FWindowOffer then
+  begin
+    Entry := nil;
+    if not FLocked then
+      Entry := FVault.Find(Row.ID);
+    if Entry <> nil then
+      TypeIntoWindow(Entry, False);
     Exit;
   end;
   if FLocked or not StillInField(FField) then
@@ -6349,6 +7253,11 @@ var
   Host: string;
   WasUnsaved: boolean;
 begin
+  if (Sender = FPopup) and FWindowOffer then
+  begin
+    FNotHere := FFieldWindow;
+    FWindowOffer := False;
+  end;
   if Sender = FSave then
   begin
     // not for this site: kept in the vault, as that is where sites are secret
@@ -6547,6 +7456,25 @@ begin
     FKeyLock := Default(TVaultLock);
     Line.Free;
   end;
+end;
+
+// Brought up to be unlocked, with the key already in: its PIN is asked at once,
+// one time per lock. Escape leaves the password box, and costs no try of the
+// PIN.
+procedure TfrmMain.FormActivate(Sender: TObject);
+begin
+  if FLocked and not FKeyAsked and chkKeyAtOnce.Checked and btnKeyUnlock.Visible and not DialogOpen and (Screens.PageIndex = pgLock.PageIndex) then
+    Application.QueueAsyncCall(@KeyAtOnce, 0);
+end;
+
+procedure TfrmMain.KeyAtOnce(Data: PtrInt);
+begin
+  if not FLocked or FKeyAsked or DialogOpen or not Active then
+    Exit;
+  if Length(FidoKeysHere) <> 1 then
+    Exit;
+  FKeyAsked := True;
+  btnKeyUnlockClick(nil);
 end;
 
 procedure TfrmMain.btnKeyUnlockClick(Sender: TObject);

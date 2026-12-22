@@ -77,6 +77,11 @@ type
     FAsksApp: boolean;
     FFiles: TAttachmentFiles;
     FFilesSent, FFilesGot: integer;
+    FSendingFiles: boolean;
+    FFilesDone, FFilesCount: integer;
+    FMoved, FToMove: int64;
+    FLastMove: QWord;
+    procedure FilesMoved(Sending: boolean; Done, Count: integer; Moved, ToMove: int64);
   protected
     procedure Work; override;
   public
@@ -84,6 +89,10 @@ type
     // once both have the same vault, the files follow.
     constructor Create(const APhone: TPhone; const AVault, AMerged: TBytes; const AFiles: TAttachmentFiles = nil; const AFileDir: string = '');
     property FilesSent: integer read FFilesSent;
+    // When something last went over while the files move, or 0.
+    property LastMove: QWord read FLastMove;
+    // How far the files are, or '' before they move. PhoneName is the phone's name.
+    function FilesText(const PhoneName: string): string;
     property FilesGot: integer read FFilesGot;
     // The vault went, but the files did not.
     property FilesProblem: string read FFilesProblem;
@@ -147,14 +156,15 @@ type
   { TPairingJob }
 
   // Looks for the app on the known phones until it is found. Phone and Secret
-  // are new then, and the phone has both. With the ID from before, it takes the
-  // place of the earlier connection.
+  // are new then, and the phone has both. A phone that is known already, by its
+  // address, keeps its ID, and so the new connection replaces the earlier one.
   // How the paired phones answered in the last round.
   TPhoneAnswer = (paNone, paAway, paNotWaiting);
 
   TPairingJob = class(TPhoneJob)
   private
     FSaidNotWaiting: boolean;
+    FBefore: TPhones;
     FNames: string;
     // of the phone being asked, and of the whole last round
     FHeard, FAnswer: TPhoneAnswer;
@@ -162,6 +172,7 @@ type
   protected
     procedure Work; override;
   public
+    constructor Create(const Before: TPhones);
     // The names of the phones paired in the system's settings, for the screen.
     function Names: string;
     property Answer: TPhoneAnswer read FAnswer;
@@ -356,6 +367,29 @@ begin
   inherited Create(APhone);
 end;
 
+procedure TSendJob.FilesMoved(Sending: boolean; Done, Count: integer; Moved, ToMove: int64);
+begin
+  FSendingFiles := Sending;
+  FFilesDone := Done;
+  FFilesCount := Count;
+  FMoved := Moved;
+  FToMove := ToMove;
+  FLastMove := GetTickCount64;
+end;
+
+function TSendJob.FilesText(const PhoneName: string): string;
+const
+  MB = 1024 * 1024;
+begin
+  if (FLastMove = 0) or (FFilesCount = 0) then
+    Exit('');
+  if not FSendingFiles then
+    Exit(Format('Files from %s: %d of %d', [PhoneName, FFilesDone + 1, FFilesCount]));
+  Result := Format('Files to %s: %d of %d', [PhoneName, FFilesDone + 1, FFilesCount]);
+  if FToMove >= MB then
+    Result := Result + Format(', %d of %d MB', [FMoved div MB, (FToMove + MB - 1) div MB]);
+end;
+
 procedure TSendJob.Work;
 begin
   if not Reached then
@@ -364,7 +398,7 @@ begin
   // an app before 0.7.26 hangs up; that is no reason to call the vault failed
   if (FOutcome in [deSent, deSame]) and (FFiles <> nil) and (FFileDir <> '') and Reached then
   try
-    SyncFiles(FStream, FPhone, FFiles, FFileDir, FFilesSent, FFilesGot);
+    SyncFiles(FStream, FPhone, FFiles, FFileDir, FFilesSent, FFilesGot, @FilesMoved);
   except
     on E: Exception do
       if E is EStreamError then
@@ -530,6 +564,12 @@ end;
 
 { TPairingJob }
 
+constructor TPairingJob.Create(const Before: TPhones);
+begin
+  FBefore := Copy(Before);
+  inherited Create(Default(TPhone));
+end;
+
 procedure TPairingJob.Work;
 var
   Known: TKnownPhones;
@@ -574,6 +614,7 @@ end;
 function TPairingJob.Pair(const Known: TKnownPhone): boolean;
 var
   Pairing: TPairing;
+  Before: TPhone;
 begin
   Result := False;
   if not Call(Known.Address) or Terminated then
@@ -599,10 +640,18 @@ begin
   end;
   Diag('Phone: pairing; the number is shown.');
   try
-    if FPhone.ID = nil then
-      FPhone.ID := RandomBytes(16);
+    FPhone.ID := nil;
+    for Before in FBefore do
+      if SameText(Before.Address, Known.Address) then
+        FPhone.ID := Before.ID;
     FPhone.Name := Pairing.PhoneName;
     FPhone.Address := Known.Address;
+    if FPhone.ID = nil then
+    begin
+      FPhone.ID := RandomBytes(16);
+      // a second try takes the place of this one on the phone
+      Insert(FPhone, FBefore, Length(FBefore));
+    end;
     FSecret := RandomBytes(32);
     ShowNumber(Pairing.Number);
     FAnswered.WaitFor(INFINITE);

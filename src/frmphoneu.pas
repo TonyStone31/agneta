@@ -56,8 +56,8 @@ type
     // For a new computer: gets the vault from the phone too.
     Fetches: boolean;
     Vault: TBytes;
-    // The ID this computer had on the phone before, or nil.
-    KnownID: TBytes;
+    // Those this computer knows already.
+    Known: TPhones;
   end;
 
 implementation
@@ -207,15 +207,11 @@ begin
 end;
 
 procedure TfrmPhone.StartLooking;
-var
-  Known: TPhone;
 begin
   FJob.Drop;
   FJob := nil;
   FFetch.Drop;
   FFetch := nil;
-  Known := Default(TPhone);
-  Known.ID := KnownID;
   FJob := TPairingJob.Create(Known);
   tmrLook.Enabled := True;
 end;
@@ -294,7 +290,7 @@ begin
       Phone := FJob.Phone;
       Secret := Copy(FJob.Secret);
       // a second try takes the place of this one on the phone
-      KnownID := Phone.ID;
+      Insert(Phone, Known, 0);
       if Fetches then
       begin
         if Vault = nil then

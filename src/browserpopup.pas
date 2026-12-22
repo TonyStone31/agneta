@@ -18,6 +18,9 @@ function BrowserListOpen(const Field: TRect; ProcessID: longint): boolean;
 // Whether the mouse is pressed there right now.
 function PressedIn(const Area: TRect): boolean;
 
+// Whether the window was closed, or hidden away. False where it is not known.
+function WindowGone(Window: PtrUInt): boolean;
+
 {$IFDEF DARWIN}
 // The program in front, and back to it when a window of Agneta took its
 // place, waiting until it is there. Only on a Mac does clicking a window do
@@ -113,6 +116,20 @@ begin
   XSetErrorHandler(OldHandler);
 end;
 
+function WindowGone(Window: PtrUInt): boolean;
+var
+  OldHandler: TXErrorHandler;
+  A: TXWindowAttributes;
+begin
+  Result := False;
+  if not HasDisplay or (Window = 0) then
+    Exit;
+  OldHandler := XSetErrorHandler(@Ignore);
+  Result := (XGetWindowAttributes(Display, TWindow(Window), @A) = 0) or (A.map_state <> IsViewable);
+  XSync(Display, 0);
+  XSetErrorHandler(OldHandler);
+end;
+
 finalization
   if Display <> nil then
     XCloseDisplay(Display);
@@ -170,6 +187,11 @@ begin
   Search.Found := False;
   EnumWindows(@LookAt, LPARAM(@Search));
   Result := Search.Found;
+end;
+
+function WindowGone(Window: PtrUInt): boolean;
+begin
+  Result := (Window <> 0) and (not IsWindow(HWND(Window)) or not IsWindowVisible(HWND(Window)));
 end;
 
 {$ELSE}
@@ -280,6 +302,12 @@ end;
 {$ENDIF}
 
 function BrowserListOpen(const Field: TRect; ProcessID: longint): boolean;
+begin
+  Result := False;
+end;
+
+// frmmainu asks the window manager on a Mac
+function WindowGone(Window: PtrUInt): boolean;
 begin
   Result := False;
 end;

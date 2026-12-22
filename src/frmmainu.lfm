@@ -12,8 +12,9 @@ object frmMain: TfrmMain
   AllowDropFiles = True
   KeyPreview = True
   Position = poScreenCenter
-  SessionProperties = 'chkKeepInTray.Checked;chkAutoPopup.Checked;chkLockWithDesktop.Checked;chkLockWithPhone.Checked;chkIcons.Checked;chkPlainPages.Checked;chkUpdates.Checked;chkPWGlowerCase.Checked;chkPWGnumbers.Checked;chkPWGreUseChars.Checked;chkPWGsymbols.Checked;chkPWGupperCase.Checked;chkPWGExcludeSimilar.Checked;edtSpecialChars.Text;hkNewPassword.HotKey;hkTypePassword.HotKey;hkFindLogin.HotKey;hkTypeNew.HotKey;seChars.Value;seLockAfter.Value;seClipSeconds.Value;seMaxAge.Value;PhoneUnlocks;PhoneSyncs;LastSync;PhoneApp'
+  SessionProperties = 'chkKeepInTray.Checked;chkAutoPopup.Checked;chkLockWithDesktop.Checked;chkLockWithPhone.Checked;chkKeyAtOnce.Checked;chkIcons.Checked;chkPlainPages.Checked;chkUpdates.Checked;chkPWGlowerCase.Checked;chkPWGnumbers.Checked;chkPWGreUseChars.Checked;chkPWGsymbols.Checked;chkPWGupperCase.Checked;chkPWGExcludeSimilar.Checked;edtSpecialChars.Text;hkNewPassword.HotKey;hkTypePassword.HotKey;hkFindLogin.HotKey;hkTypeNew.HotKey;seChars.Value;seLockAfter.Value;seClipSeconds.Value;seMaxAge.Value;PhoneUnlocks;PhoneSyncs;PhoneState'
   ShowHint = True
+  OnActivate = FormActivate
   OnCloseQuery = FormCloseQuery
   OnDeactivate = FormDeactivate
   OnCreate = FormCreate
@@ -992,18 +993,6 @@ object frmMain: TfrmMain
               ImageIndex = 7
               OnClick = btnFileAddClick
             end
-            object btnFileSave: TSpeedButton
-              Left = 332
-              Height = 44
-              Top = 0
-              Width = 44
-              Align = alRight
-              Flat = True
-              Hint = 'Save the chosen file as...'
-              Images = imlIcons
-              ImageIndex = 12
-              OnClick = btnFileSaveClick
-            end
             object btnFileRemove: TSpeedButton
               Left = 288
               Height = 44
@@ -1016,6 +1005,22 @@ object frmMain: TfrmMain
               ImageIndex = 1
               OnClick = btnFileRemoveClick
             end
+            object btnFilesView: TSpeedButton
+              Left = 200
+              Height = 44
+              Top = 0
+              Width = 100
+              Align = alRight
+              AutoSize = True
+              BorderSpacing.Right = 4
+              Caption = 'View files'
+              Flat = True
+              Font.Color = clHighlight
+              Hint = 'Look at the files in a big window, and save them'
+              ParentFont = False
+              Visible = False
+              OnClick = btnFilesViewClick
+            end
           end
           object lstFiles: TListBox
             Left = 0
@@ -1025,7 +1030,8 @@ object frmMain: TfrmMain
             Align = alClient
             BorderSpacing.Right = 4
             ItemHeight = 0
-            OnDblClick = btnFileSaveClick
+            OnKeyDown = lstFilesKeyDown
+            OnMouseUp = lstFilesMouseUp
             TabOrder = 29
           end
         end
@@ -1779,6 +1785,18 @@ object frmMain: TfrmMain
           Caption = 'Lock when my phone goes away'
           TabOrder = 3
         end
+        object chkKeyAtOnce: TCheckBox
+          Left = 12
+          Height = 24
+          Top = 142
+          Width = 396
+          Align = alTop
+          BorderSpacing.Left = 12
+          BorderSpacing.Right = 12
+          BorderSpacing.Top = 10
+          Caption = 'Ask for the security key''s PIN at once when it is plugged in'
+          TabOrder = 4
+        end
         object btnChangeMaster: TButton
           Left = 12
           Height = 40
@@ -2224,6 +2242,19 @@ object frmMain: TfrmMain
           OnClick = chkAssociateClick
           TabOrder = 18
         end
+        object chkFileMenu: TCheckBox
+          Left = 12
+          Height = 24
+          Top = 950
+          Width = 396
+          Align = alTop
+          BorderSpacing.Left = 12
+          BorderSpacing.Right = 12
+          BorderSpacing.Top = 10
+          Caption = '"Add to Agneta Vault" in the file manager''s menu'
+          OnClick = chkFileMenuClick
+          TabOrder = 19
+        end
         object lblGroupVault: TLabel
           Left = 12
           Height = 20
@@ -2588,6 +2619,13 @@ object frmMain: TfrmMain
     OnTimer = tmrClickTimer
     Left = 380
     Top = 560
+  end
+  object tmrSettle: TTimer
+    Enabled = False
+    Interval = 350
+    OnTimer = tmrSettleTimer
+    Left = 380
+    Top = 620
   end
   object tmrGlass: TTimer
     Enabled = False

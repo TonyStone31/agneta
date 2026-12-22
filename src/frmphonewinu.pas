@@ -30,8 +30,16 @@ type
     lblPhoneHead: TLabel;
     lblSync: TLabel;
     lblSyncHead: TLabel;
+    lstPhones: TListBox;
     procedure FormKeyDown(Sender: TObject; var Key: word; Shift: TShiftState);
+  private
+    procedure Arrange;
   public
+    // One line for each phone; the rest of the window is about the picked one.
+    // Not shown for a single phone.
+    procedure ShowPhones(const Lines: array of string);
+    // Its place, or -1 when there is no phone.
+    function Picked: integer;
     // What there is to do with a connected phone, with one that can open the
     // vault, and with one that has an older app.
     procedure ShowParts(Connected, CanForget, CanUpdate: boolean);
@@ -39,9 +47,46 @@ type
 
 implementation
 
-{$R *.lfm}
+uses
+  Math;
 
-{ TfrmPhoneWin }
+  {$R *.lfm}
+
+  { TfrmPhoneWin }
+
+procedure TfrmPhoneWin.Arrange;
+begin
+  PutInOrder([lstPhones, lblAppHead, lblApp, btnUpdate, btnApp, lblPhoneHead, lblPhone, chkUnlocks, btnConnect, btnForget, lblSyncHead, lblSync, chkSyncs, btnSync]);
+end;
+
+procedure TfrmPhoneWin.ShowPhones(const Lines: array of string);
+var
+  I, Was: integer;
+begin
+  if lstPhones.Count <> Length(Lines) then
+  begin
+    Was := lstPhones.ItemIndex;
+    lstPhones.Items.Clear;
+    for I := 0 to High(Lines) do
+      lstPhones.Items.Add(Lines[I]);
+    lstPhones.ItemIndex := EnsureRange(Was, 0, High(Lines));
+  end;
+  for I := 0 to High(Lines) do
+    if lstPhones.Items[I] <> Lines[I] then
+      lstPhones.Items[I] := Lines[I];
+  if lstPhones.Visible <> (Length(Lines) > 1) then
+  begin
+    lstPhones.Visible := Length(Lines) > 1;
+    Arrange;
+  end;
+end;
+
+function TfrmPhoneWin.Picked: integer;
+begin
+  Result := lstPhones.ItemIndex;
+  if (Result < 0) and (lstPhones.Count > 0) then
+    Result := 0;
+end;
 
 procedure TfrmPhoneWin.ShowParts(Connected, CanForget, CanUpdate: boolean);
 begin
@@ -54,8 +99,8 @@ begin
     btnSync.Visible := Connected;
     btnForget.Visible := CanForget;
     btnUpdate.Visible := CanUpdate;
-    btnConnect.Caption := BoolToStr(Connected, 'Connect again, or another phone...', 'Connect a phone...');
-    PutInOrder([lblAppHead, lblApp, btnUpdate, btnApp, lblPhoneHead, lblPhone, chkUnlocks, btnConnect, btnForget, lblSyncHead, lblSync, chkSyncs, btnSync]);
+    btnConnect.Caption := BoolToStr(Connected, 'Connect another phone...', 'Connect a phone...');
+    Arrange;
   finally
     EnableAlign;
   end;

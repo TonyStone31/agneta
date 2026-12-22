@@ -39,6 +39,12 @@ class MainActivity : OpenActivity() {
         /** A page of its own over the list: the trash, or the one-time codes. */
         var aside: Aside? = null
         var shown: Entry? = null
+            set(value) {
+                if (field?.id != value?.id) selectedFile = null
+                field = value
+            }
+        var selectedFile: String? = null
+        var savingFile: Attached? = null
         var row = 0
         var rowTop = 0
         /** The entry there, as the rows move when others come and go. */
@@ -52,6 +58,7 @@ class MainActivity : OpenActivity() {
     /** Shows the list again as it was, with the entries of now. */
     private var updateList: (() -> Unit)? = null
     private var page: EntryPage? = null
+    private var filesPage: FilesPage? = null
     private var codes: CodesPage? = null
     private var maker: MakerPage? = null
     private val importer by lazy { Importer(this, ::ask) { update() } }
@@ -68,7 +75,40 @@ class MainActivity : OpenActivity() {
         super.onCreate(state)
         at = (lastNonConfigurationInstance as? Reading)?.takeIf { it.round == Vault.round } ?: Reading(Vault.round)
         if (store.isPaired) ListenService.start(this)
+        // built again, the intent is the old one
+        if (state == null) takeShared(intent)
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        takeShared(intent)
+    }
+
+    /** Only where the files are, until the vault is open: nothing of them is read before. */
+    private fun takeShared(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_SEND && intent?.action != Intent.ACTION_SEND_MULTIPLE) return
+        val clip = intent.clipData
+        val files = (if (clip == null) emptyList() else (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }).ifEmpty { streams(intent) }
+            // never Agneta's own files, which another app could name
+            .filter { it.scheme == "content" && it.authority?.startsWith(packageName) != true }.distinct()
+        if (files.isEmpty()) {
+            Toast.makeText(this, "Agneta keeps files shared to it, and this was no file.", Toast.LENGTH_LONG).show()
+            return
+        }
+        shared = Shared(files)
+        if (at.edit == null) {
+            at.shown = null
+            at.aside = null
+            at.choosing = false
+        }
+        if (Vault.entries != null) show()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun streams(intent: Intent): List<Uri> =
+        if (intent.action == Intent.ACTION_SEND) listOfNotNull(intent.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri)
+        else intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM).orEmpty()
 
     /** For a new look or size of the letters, when Android builds the screen again. */
     override fun onRetainNonConfigurationInstance(): Any {
@@ -83,6 +123,7 @@ class MainActivity : OpenActivity() {
     }
 
     override fun cameBack() {
+        if (filesPage?.availabilityChanged() == true || page?.availabilityChanged() == true) show()
         page?.start()
         codes?.start()
         statusShown?.let {
@@ -124,6 +165,11 @@ class MainActivity : OpenActivity() {
             copies.answered(code, result, data) || importer.answered(code, result == RESULT_OK, data) -> Unit
             code == SCAN_PICTURE -> data?.data?.takeIf { result == RESULT_OK }?.let(::scanPicture)
             code == AttachedFiles.CODE -> files.chosen(result == RESULT_OK, data?.data)
+            code == AttachedFiles.SAVE_CODE -> {
+                val attached = at.savingFile
+                at.savingFile = null
+                if (attached != null && Vault.entries != null && result == RESULT_OK) data?.data?.let { files.save(attached, it) }
+            }
             else -> keyboard.discoverableAnswered(code, result)
         }
     }
@@ -134,6 +180,7 @@ class MainActivity : OpenActivity() {
         when {
             Vault.entries == null -> return super.onBackPressed()
             draft != null -> return leaveEdit(draft)
+            at.selectedFile != null -> at.selectedFile = null
             at.shown != null -> at.shown = null
             at.aside != null -> at.aside = null
             at.choosing -> at.choosing = false
@@ -154,6 +201,8 @@ class MainActivity : OpenActivity() {
     override fun show() {
         page?.stop()
         page = null
+        filesPage?.close()
+        filesPage = null
         codes?.stop()
         codes = null
         maker = null
@@ -170,7 +219,8 @@ class MainActivity : OpenActivity() {
         when {
             entries == null -> showLocked("")
             draft != null -> showEdit(draft, entries)
-            entry != null -> showEntry(entry)
+            entry != null && at.selectedFile != null && entry.attachments.isNotEmpty() -> showFiles(entry)
+            entry != null -> { at.selectedFile = null; showEntry(entry) }
             at.aside == Aside.Trash -> showTrash()
             at.aside == Aside.Codes -> showCodes(entries)
             at.aside == Aside.Audit -> showAudit()
@@ -215,7 +265,7 @@ class MainActivity : OpenActivity() {
         when {
             at.edit != null -> Unit
             old != null && entry == null -> { dialog?.dismiss(); show() }
-            old != null && entry != null && entry.isSameAs(old) -> at.shown = entry
+            old != null && entry != null && entry.isSameAs(old) && filesPage?.availabilityChanged() != true && page?.availabilityChanged() != true -> at.shown = entry
             updateList != null -> updateList?.invoke()
             maker != null -> maker?.showMade()
             else -> {
@@ -254,6 +304,7 @@ class MainActivity : OpenActivity() {
             isFastScrollEnabled = true
             setOnItemClickListener { _, _, position, _ ->
                 val entry = rows.getItem(position) as? Entry ?: return@setOnItemClickListener
+                shared?.let { return@setOnItemClickListener askToAddShared(it, entry) }
                 rememberPlace(entry)
                 at.shown = entry
                 hideKeyboard()
@@ -348,6 +399,12 @@ class MainActivity : OpenActivity() {
             }, LinearLayout.LayoutParams(MATCH, WRAP))
         }, LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(dp(12), dp(4), dp(12), dp(8)) })
 
+        shared?.let { share ->
+            val names = share.names ?: share.files.map { AttachedFiles.nameOf(this, it) }.also { share.names = it }
+            val what = if (names.size == 1) "\"${names[0]}\" was shared with Agneta." else "${names.size} files were shared with Agneta: ${names.joinToString(", ")}."
+            add("$what Tap an entry to add ${if (names.size == 1) "it" else "them"} there, or make a new entry.",
+                "Cancel" to { shared = null; showNews(box) }, "New entry" to { newForShared(share) })
+        }
         val other = Vault.offeredBy(this)
         if (other != null) add("${other.name} has another vault than this phone. Nothing was merged or replaced.",
             "Look at it" to { startActivity(Intent(this, SetupActivity::class.java)) })
@@ -531,12 +588,19 @@ class MainActivity : OpenActivity() {
 
     // one entry
 
+    private fun showFiles(entry: Entry) {
+        bar("Files")
+        filesPage = FilesPage(pieces, entry.attachments, at.selectedFile.orEmpty(), files, { at.selectedFile = it }) { attached ->
+            if (files.choosePlace(attached)) at.savingFile = attached
+        }.also { root.addView(it.view, LinearLayout.LayoutParams(MATCH, 0, 1f)) }
+    }
+
     private fun showEntry(entry: Entry) {
         val top = bar(entry.title)
         heart = pieces.icon(R.drawable.ui_favorite, "Add to the favorites") { turnFavorite() }.also(top::addView)
         showHeart(entry)
         top.addView(pieces.icon(R.drawable.ic_edit, "Edit") { at.shown?.let { edit(Draft(it, it.kind)) } })
-        page = EntryPage(pieces, entry, ::copy, keyboard::type, ::browse, { askToTrash(entry) }, files) { key ->
+        page = EntryPage(pieces, entry, ::copy, keyboard::type, ::browse, { askToTrash(entry) }, files, { attached -> at.selectedFile = attached.id; show() }) { key ->
             change(JSONObject().put("id", entry.id).put("dropprogram", key)) { update() }
         }.also {
             root.addView(it.view, LinearLayout.LayoutParams(MATCH, 0, 1f))
@@ -638,7 +702,76 @@ class MainActivity : OpenActivity() {
         change(draft.change()) {
             at.shown = Vault.entries?.find { it.id == draft.id }
             closeEdit()
+            shared?.takeIf { it.draftId == draft.id }?.let { keepShared(it, draft.id) }
         }
+    }
+
+    // files shared with Agneta
+
+    private fun newForShared(share: Shared) {
+        val draft = Draft(null, Kind.Note, (at.part as? Part.Folder)?.name ?: "")
+        draft["name"] = share.names?.firstOrNull()?.substringBeforeLast('.')?.trim()?.takeIf { it != "" && it != "file" } ?: ""
+        share.draftId = draft.id
+        edit(draft)
+        editor?.startTyping()
+    }
+
+    private fun askToAddShared(share: Shared, entry: Entry) {
+        val count = share.files.size
+        ask(AlertDialog.Builder(this).setTitle("Add to \"${entry.title}\"?")
+            .setMessage(if (count == 1) "The file is sealed into this entry." else "The $count files are sealed into this entry.")
+            .setPositiveButton("Add") { _, _ -> keepShared(share, entry.id) }
+            .setNegativeButton("Cancel", null))
+    }
+
+    /** One file after the other, each read only when it is its turn. */
+    private fun keepShared(share: Shared, entryId: String) {
+        if (share.busy) return
+        share.busy = true
+        Toast.makeText(this, "Sealing into the vault...", Toast.LENGTH_SHORT).show()
+        val problems = mutableListOf<String>()
+        var kept = 0
+        fun next(i: Int) {
+            if (i < share.files.size) thread(name = "share") {
+                val read = runCatching { AttachedFiles.read(this, share.files[i]) }
+                runOnUiThread {
+                    read.onFailure {
+                        problems += "${share.names?.getOrNull(i) ?: "A file"}: ${it.message ?: "it could not be read."}"
+                        next(i + 1)
+                    }
+                    read.onSuccess { (name, data) ->
+                        Vault.attach(this, entryId, name, data) { problem ->
+                            data.fill(0)
+                            if (problem != null) problems += "$name: $problem" else kept++
+                            next(i + 1)
+                        }
+                    }
+                }
+            } else keptShared(share, entryId, kept, problems)
+        }
+        next(0)
+    }
+
+    private fun keptShared(share: Shared, entryId: String, kept: Int, problems: List<String>) {
+        if (shared === share) shared = null
+        if (isDestroyed || Vault.entries == null) return
+        if (kept > 0 && at.edit == null) {
+            at.aside = null
+            at.choosing = false
+            at.shown = Vault.entries?.find { it.id == entryId }
+        }
+        show()
+        val them = if (kept == 1) "it" else "them"
+        val message = buildString {
+            if (kept > 0) {
+                append(if (kept == 1) "The file is" else "$kept files are")
+                append(" sealed in the vault now")
+                append(if (store.computers.isEmpty()) "." else ", and ${if (kept == 1) "goes" else "go"} to the computer with the next sync.")
+                append(" The original${if (kept == 1) " is" else "s are"} still where you shared $them from, and perhaps in a backup online too. Delete $them there if ${if (kept == 1) "it" else "they"} should be in Agneta only.")
+            }
+            if (problems.isNotEmpty()) append((if (kept > 0) "\n\n" else "") + "Not kept:\n" + problems.joinToString("\n"))
+        }
+        ask(AlertDialog.Builder(this).setTitle(if (kept > 0) "Kept in Agneta" else "Nothing was kept").setMessage(message).setPositiveButton("OK", null))
     }
 
     /** done is called when it is saved and the vault still open. */
@@ -673,7 +806,17 @@ class MainActivity : OpenActivity() {
         Toast.makeText(this, "$name copied for ${Choices.seconds(seconds)}", Toast.LENGTH_SHORT).show()
     }
 
+    /** Files shared with Agneta from another app, until they are in an entry. */
+    private class Shared(val files: List<Uri>) {
+        var names: List<String>? = null
+        /** The new entry they go to when it is saved. */
+        var draftId: String? = null
+        var busy = false
+    }
+
     companion object {
+        // across a new look, and a lock: only where the files are
+        private var shared: Shared? = null
         // the same as the dots in the desktop's status bar
         val DOT_HERE = Color.rgb(58, 154, 79)
         val DOT_BUSY = Color.rgb(46, 138, 208)

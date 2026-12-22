@@ -21,6 +21,7 @@ import android.hardware.TriggerEvent
 import android.hardware.TriggerEventListener
 import android.os.Build
 import android.os.IBinder
+import android.os.SystemClock
 import android.util.Log
 import java.io.Closeable
 import java.io.InputStream
@@ -286,14 +287,34 @@ class ListenService : Service() {
         val delivery = Delivery(wire, first, computer.channelKey)
         val limit = Runnable { runCatching { socket.close() } }
         Talks.main.postDelayed(limit, DELIVERY_SECONDS * 1000)
+        // many files take long: the line is cut only when nothing moves for a while
+        var lastMove = 0L
+        val moved = {
+            val now = SystemClock.uptimeMillis()
+            if (now - lastMove > 5000) {
+                lastMove = now
+                Talks.main.removeCallbacks(limit)
+                Talks.main.postDelayed(limit, DELIVERY_SECONDS * 1000)
+            }
+        }
+        val syncing = Talks.doing
+        fun tell(text: String) {
+            Talks.doing = text
+            Talks.changed()
+        }
         try {
             delivery.answerFiles(if (Vault.isWanted(this)) Vault.fileIds(this) else emptyList())
             val list = delivery.receiveFileList()
             repeat(list.coming) { n ->
-                val (id, data) = delivery.receivePart(n)
+                tell("Files from ${computer.name}: ${n + 1} of ${list.coming}")
+                val (id, data) = delivery.receivePart(n, moved)
                 if (Vault.isWanted(this)) Vault.keepFile(this, id, data)
             }
-            list.wanted.forEachIndexed { n, id -> delivery.sendPart(n, id, Vault.fileData(this, id)) }
+            list.wanted.forEachIndexed { n, id ->
+                tell("Files to ${computer.name}: ${n + 1} of ${list.wanted.size}")
+                delivery.sendPart(n, id, Vault.fileData(this, id), moved)
+            }
+            tell(syncing)
             if (Vault.isWanted(this)) Vault.dropOldFiles(this, list.named)
             delivery.confirmStored()
         } finally {

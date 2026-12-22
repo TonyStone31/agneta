@@ -90,6 +90,9 @@ function UnlockWithKey(var Lock: TVaultLock; Index: integer; const Secret: TByte
 function IsSingleVault(const Data: TBytes): boolean;
 // Lock has to be open. One with the same credential is replaced.
 procedure AddSecurityKey(var Lock: TVaultLock; const Credential, Secret: TBytes; Kind: TKeyKind);
+// Only this file is without it then: whoever knows the data key still does,
+// and a copy from before brings it back when it is merged.
+procedure RemoveSecurityKey(var Lock: TVaultLock; const Credential: TBytes);
 function SealVault(const Plain: TBytes; const Lock: TVaultLock): TBytes;
 function OpenVault(const Data: TBytes; const Lock: TVaultLock): TBytes;
 
@@ -129,7 +132,7 @@ procedure WriteFileSafely(const FileName: string; const Data: TBytes);
 
 const
   // ways in besides the master password, the most a vault file holds
-  MaxKeys = 16;
+  MaxKeys = 32;
 
 implementation
 
@@ -494,6 +497,16 @@ begin
   Key.Sealed := SealTwice(Secret, Lock.DataKey, Credential);
   SetLength(Lock.Keys, Length(Lock.Keys) + 1);
   Lock.Keys[High(Lock.Keys)] := Key;
+end;
+
+procedure RemoveSecurityKey(var Lock: TVaultLock; const Credential: TBytes);
+var
+  I: integer;
+begin
+  Lock.Keys := Copy(Lock.Keys, 0, Length(Lock.Keys));
+  for I := High(Lock.Keys) downto 0 do
+    if SameBytes(Lock.Keys[I].Credential, Credential) then
+      Delete(Lock.Keys, I, 1);
 end;
 
 function SealVault(const Plain: TBytes; const Lock: TVaultLock): TBytes;

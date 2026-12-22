@@ -1,11 +1,11 @@
 object frmPhoneWin: TfrmPhoneWin
   Left = 10
-  Height = 640
+  Height = 700
   Top = 10
   Width = 420
   BorderIcons = [biSystemMenu]
   Caption = 'Phone'
-  ClientHeight = 640
+  ClientHeight = 700
   ClientWidth = 420
   Constraints.MinHeight = 560
   Constraints.MinWidth = 360
@@ -14,6 +14,19 @@ object frmPhoneWin: TfrmPhoneWin
   Position = poOwnerFormCenter
   LCLVersion = '4.99.0.0'
   OnKeyDown = FormKeyDown
+  object lstPhones: TListBox
+    Left = 16
+    Height = 92
+    Top = 16
+    Width = 388
+    Align = alTop
+    BorderSpacing.Left = 16
+    BorderSpacing.Top = 16
+    BorderSpacing.Right = 16
+    ItemHeight = 0
+    TabOrder = 7
+    Visible = False
+  end
   object lblAppHead: TLabel
     Left = 16
     Height = 20
@@ -131,7 +144,7 @@ object frmPhoneWin: TfrmPhoneWin
     BorderSpacing.Left = 16
     BorderSpacing.Top = 10
     BorderSpacing.Right = 16
-    Caption = 'Unlock this computer with the phone'
+    Caption = 'Unlock this computer with a phone'
     Checked = True
     State = cbChecked
     TabOrder = 2
@@ -174,7 +187,7 @@ object frmPhoneWin: TfrmPhoneWin
     BorderSpacing.Left = 16
     BorderSpacing.Top = 10
     BorderSpacing.Right = 16
-    Caption = 'Keep the passwords on both the same'
+    Caption = 'Keep the passwords the same on phone and computer'
     Checked = True
     State = cbChecked
     TabOrder = 5

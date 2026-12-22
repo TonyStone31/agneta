@@ -22,6 +22,8 @@ type
     procedure FormShow(Sender: TObject);
   private
     FButtons: array of TButton;
+    // the window that asked, to stand over
+    FAsker: TCustomForm;
     procedure Arrange;
   end;
 
@@ -65,6 +67,7 @@ begin
           First := B;
     First.Default := True;
     Dlg.ActiveControl := First;
+    Dlg.FAsker := Screen.ActiveCustomForm;
     Result := Dlg.ShowModal;
   finally
     Dlg.Free;
@@ -87,7 +90,10 @@ var
 begin
   Gap := Scale96ToForm(8);
   Edge := Scale96ToForm(16);
-  MainWindow := Application.MainForm;
+  // over the window that asked: the main one, or one such as the files
+  MainWindow := FAsker;
+  if (MainWindow = nil) or not MainWindow.IsVisible then
+    MainWindow := Application.MainForm;
   if (MainWindow <> nil) and MainWindow.IsVisible then
     Width := EnsureRange(MainWindow.Width - Scale96ToForm(32), Scale96ToForm(300), Scale96ToForm(400));
   Room := ClientWidth - 2 * Edge;

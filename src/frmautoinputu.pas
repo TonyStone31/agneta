@@ -2,9 +2,10 @@ unit frmautoinputu;
 
 {$mode ObjFPC}{$H+}
 
-// The assistant: a small window beside the one that asks for a login. The
-// logins that fit it come first, and user name and password are dragged into
-// its boxes, or typed by a hotkey.
+// The assistant: a small window beside the one that asks for a login. Only the
+// logins used there before are listed, with a line for all the others; a
+// search looks through all. User name and password are dragged into its
+// boxes, or typed by a hotkey; a double-click types the password.
 
 interface
 
@@ -42,6 +43,8 @@ type
     procedure dragUserGetText(Sender: TObject; out AText: string);
     procedure lstLoginsContextPopup(Sender: TObject; MousePos: TPoint; var Handled: boolean);
     procedure lstLoginsDrawItem(Control: TWinControl; Index: integer; ARect: TRect; State: TOwnerDrawState);
+    procedure lstLoginsDblClick(Sender: TObject);
+    procedure ChooseKeyDown(Sender: TObject; var Key: word; Shift: TShiftState);
     procedure lstLoginsSelectionChange(Sender: TObject; User: boolean);
     procedure mnuOpenEntryClick(Sender: TObject);
     procedure FillList(Sender: TObject);
@@ -51,7 +54,11 @@ type
   private
     FFullSize: TPoint;        // while a drag has the window shrunk
     FFirst: TStringArray;     // the logins that fit the window
-    FShown: TStringArray;     // the ID of each line
+    FShown: TStringArray;     // the ID of each line, '' for the one that shows all
+    FAll: boolean;            // all logins listed, not only those used here
+    FChoosing: boolean;       // the password is on its way
+    procedure Choose;
+    procedure TypeChosen(Data: PtrInt);
     procedure PlaceBeside(const Target: TRect);
   public
     // First holds the IDs of the logins to put on top.
@@ -74,6 +81,7 @@ begin
   FFirst := First;
   lblWindow.Caption := 'Login for: ' + WindowTitle;
   HidePassword(nil);
+  FAll := First = nil;
   edtSearch.Text := '';
   FillList(nil);
   PlaceBeside(Target);
@@ -131,8 +139,9 @@ begin
       if (Entry <> nil) and Fits(Entry) then
         Names.AddObject(Entry.Title, Entry);
     end;
+    // the others only when wanted
     for Entry in frmMain.Vault.Entries do
-      if Fits(Entry) and not MatchStr(Entry.ID, FFirst) then
+      if (FAll or (Find <> '')) and Fits(Entry) and not MatchStr(Entry.ID, FFirst) then
       begin
         Line := Entry.Title;
         // sorted below the ones that fit
@@ -147,12 +156,17 @@ begin
       Insert(Entry.ID, FShown, I);
       lstLogins.Items.Add(Names[I]);
     end;
+    if not FAll and (Find = '') then
+    begin
+      Insert('', FShown, Length(FShown));
+      lstLogins.Items.Add('Show all logins...');
+    end;
   finally
     lstLogins.Items.EndUpdate;
     Names.Free;
   end;
   // without a search the first one is chosen only when it fits the window
-  if (lstLogins.Count > 0) and ((Find <> '') or MatchStr(FShown[0], FFirst)) then
+  if (lstLogins.Count > 0) and (FShown[0] <> '') and ((Find <> '') or MatchStr(FShown[0], FFirst)) then
     lstLogins.ItemIndex := 0;
   lstLoginsSelectionChange(nil, False);
 end;
@@ -177,6 +191,13 @@ begin
     Font.Color := clWindowText;
     Font.Style := [fsBold];
     H := TextHeight('Hg');
+    if FShown[Index] = '' then
+    begin
+      Font.Style := [];
+      Font.Color := clGrayText;
+      TextRect(ARect, X, Middle - H div 2, lstLogins.Items[Index]);
+      Exit;
+    end;
     Entry := frmMain.Vault.Find(FShown[Index]);
     if (Entry = nil) or (Entry[efUsername] = '') then
       TextRect(ARect, X, Middle - H div 2, lstLogins.Items[Index])
@@ -193,7 +214,7 @@ end;
 function TfrmAutoInput.SelectedEntry: TVaultEntry;
 begin
   Result := nil;
-  if (lstLogins.ItemIndex >= 0) and (lstLogins.ItemIndex <= High(FShown)) then
+  if (lstLogins.ItemIndex >= 0) and (lstLogins.ItemIndex <= High(FShown)) and (FShown[lstLogins.ItemIndex] <> '') then
     Result := frmMain.Vault.Find(FShown[lstLogins.ItemIndex]);
 end;
 
@@ -201,6 +222,13 @@ procedure TfrmAutoInput.lstLoginsSelectionChange(Sender: TObject; User: boolean)
 var
   Entry: TVaultEntry;
 begin
+  // the line for all the others
+  if (lstLogins.ItemIndex >= 0) and (lstLogins.ItemIndex <= High(FShown)) and (FShown[lstLogins.ItemIndex] = '') then
+  begin
+    FAll := True;
+    FillList(nil);
+    Exit;
+  end;
   Entry := SelectedEntry;
   btnDragUser.Enabled := Entry <> nil;
   btnDragPass.Enabled := Entry <> nil;
@@ -213,6 +241,41 @@ begin
   begin
     edtUser.Text := Entry[efUsername];
     edtPass.Text := Entry[efPassword];
+  end;
+end;
+
+procedure TfrmAutoInput.lstLoginsDblClick(Sender: TObject);
+begin
+  Choose;
+end;
+
+procedure TfrmAutoInput.ChooseKeyDown(Sender: TObject; var Key: word; Shift: TShiftState);
+begin
+  if (Key = VK_RETURN) and (Shift = []) then
+  begin
+    Key := 0;
+    Choose;
+  end;
+end;
+
+// The password goes into the window the assistant is for, once the click or
+// the key is done with the list.
+procedure TfrmAutoInput.Choose;
+begin
+  // a double-click can come as two
+  if FChoosing or (SelectedEntry = nil) then
+    Exit;
+  FChoosing := True;
+  Application.QueueAsyncCall(@TypeChosen, 0);
+end;
+
+procedure TfrmAutoInput.TypeChosen(Data: PtrInt);
+begin
+  try
+    if Visible and (SelectedEntry <> nil) then
+      frmMain.TypeChosen(SelectedEntry);
+  finally
+    FChoosing := False;
   end;
 end;
 

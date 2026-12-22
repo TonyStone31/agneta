@@ -12,12 +12,13 @@ uses
 
 type
   // what a row does that is no login
-  TPopupCommand = (pcNone, pcUnlock, pcNewPassword, pcUnsaved, pcSaveMade, pcOther, pcAlike, pcCode, pcKeepCode, pcUnsavedCode);
+  TPopupCommand = (pcNone, pcUnlock, pcNewPassword, pcUnsaved, pcSaveMade, pcOther, pcAlike, pcCode, pcKeepCode, pcUnsavedCode, pcTypeEnter);
 
   TPopupRow = record
     ID: string;        // of the entry; empty for a command
     Command: TPopupCommand;   // pcAlike for an entry of a site that is only called the same
     Title, Detail: string;
+    Login: string;     // the entry a command is for, as pcTypeEnter
   end;
 
   TPopupRows = array of TPopupRow;
@@ -34,6 +35,7 @@ type
     pbRows: TPaintBox;
     tmrHide: TTimer;
     tmrWatch: TTimer;
+    procedure pbRowsMouseDown(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: integer);
     procedure pbRowsMouseLeave(Sender: TObject);
     procedure pbRowsMouseMove(Sender: TObject; Shift: TShiftState; X, Y: integer);
     procedure pbRowsMouseUp(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: integer);
@@ -59,7 +61,14 @@ type
     FOnPicture: TPopupPicture;
     FProcessID: longint;
     FOnBrowserList: TNotifyEvent;
+    FListsClosed: integer;   // of the browser, one soon after the other
+    FListAt: QWord;
+    FDragging: boolean;      // held by its head
+    FMoved: boolean;         // put elsewhere by hand: it stays there, without the frame
+    FDragFrom, FDragStart: TPoint;  // the mouse and the window when the drag began
     function HeadHeight: integer;
+    function InHead(X, Y: integer): boolean;
+    procedure Detach;
     function RowHeight(Row: integer): integer;
     function RowTop(Row: integer): integer;
     function IconLeft(Part: TPopupPart): integer;
@@ -108,6 +117,9 @@ const
   FrameGap = 4;
   // where the text of a row begins
   TextLeft = 64;
+  // lists of the browser to close until it was quiet for so long
+  MostLists = 6;
+  QuietMs = 3000;
 
 constructor TfrmLoginPopup.Create(AOwner: TComponent);
 begin
@@ -169,6 +181,8 @@ end;
 
 procedure TfrmLoginPopup.ShowRows(const Heading: string; const Rows: TPopupRows; const Field: TRect; ProcessID: longint);
 begin
+  FMoved := False;
+  FDragging := False;
   FHeading := Heading;
   FRows := Rows;
   FHot := -1;
@@ -190,6 +204,9 @@ var
   W, H, G: integer;
 begin
   FField := Field;
+  // where it was put by hand, it stays
+  if FMoved then
+    Exit;
   FPanel := Rect(0, 0, 0, 0);
   W := Scale96ToForm(PanelWidth);
   H := RowTop(Length(FRows)) + Scale96ToForm(8);
@@ -303,7 +320,17 @@ end;
 procedure TfrmLoginPopup.tmrWatchTimer(Sender: TObject);
 begin
   if tmrWatch.Enabled and Visible and Assigned(FOnBrowserList) and BrowserListOpen(FField, FProcessID) then
-    FOnBrowserList(Self);
+  begin
+    if GetTickCount64 - FListAt > QuietMs then
+      FListsClosed := 0;
+    FListAt := GetTickCount64;
+    // one that always comes back is left alone
+    if FListsClosed < MostLists then
+    begin
+      Inc(FListsClosed);
+      FOnBrowserList(Self);
+    end;
+  end;
   // it only comes back when something is typed
   if (Sender <> nil) and (tmrWatch.Interval < 250) then
     tmrWatch.Interval := tmrWatch.Interval + 5;
@@ -340,17 +367,61 @@ begin
       Part := ppShow;
 end;
 
+// The head but its close cross, where the window is held to move it.
+function TfrmLoginPopup.InHead(X, Y: integer): boolean;
+begin
+  Result := PtInRect(FPanel, Point(X, Y)) and (Y < FPanel.Top + HeadHeight) and (X < FPanel.Right - Scale96ToForm(44));
+end;
+
+// Only the list is left, without the frame and the pointer to the box.
+procedure TfrmLoginPopup.Detach;
+var
+  Panel: TRect;
+begin
+  if FMoved then
+    Exit;
+  FMoved := True;
+  Panel := FPanel;
+  Panel.Offset(Left, Top);
+  FPanel := Rect(0, 0, Panel.Width, Panel.Height);
+  SetBounds(Panel.Left, Panel.Top, Panel.Width, Panel.Height);
+  Shape(FPanel);
+  pbRows.Invalidate;
+end;
+
+procedure TfrmLoginPopup.pbRowsMouseDown(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: integer);
+begin
+  if (Button <> mbLeft) or not InHead(X, Y) then
+    Exit;
+  Detach;
+  FDragging := True;
+  FDragFrom := Mouse.CursorPos;
+  FDragStart := Point(Left, Top);
+end;
+
 procedure TfrmLoginPopup.pbRowsMouseMove(Sender: TObject; Shift: TShiftState; X, Y: integer);
 var
   Row: integer;
   Part: TPopupPart;
+  Now: TPoint;
 begin
+  if FDragging then
+  begin
+    Now := Mouse.CursorPos;
+    SetBounds(FDragStart.X + Now.X - FDragFrom.X, FDragStart.Y + Now.Y - FDragFrom.Y, Width, Height);
+    // not gone while it is being moved
+    tmrHide.Enabled := False;
+    tmrHide.Enabled := True;
+    Exit;
+  end;
   Hit(X, Y, Row, Part);
   if (Row = FHot) and (Part = FHotPart) then
     Exit;
   FHot := Row;
   FHotPart := Part;
-  if Part = ppNone then
+  if (Part = ppNone) and InHead(X, Y) then
+    pbRows.Cursor := crSizeAll
+  else if Part = ppNone then
     pbRows.Cursor := crDefault
   else
     pbRows.Cursor := crHandPoint;
@@ -371,6 +442,11 @@ var
 begin
   if Button <> mbLeft then
     Exit;
+  if FDragging then
+  begin
+    FDragging := False;
+    Exit;
+  end;
   Hit(X, Y, Row, Part);
   case Part of
     ppClose:
@@ -471,6 +547,7 @@ var
       pcKeepCode: Result := icScan;
       pcUnsavedCode: Result := icCodes;
       pcSaveMade: Result := icSave;
+      pcTypeEnter: Result := icLogin;
       else
         Result := icMenu;
     end;

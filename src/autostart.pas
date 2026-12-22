@@ -4,7 +4,7 @@ unit autostart;
 
 // Starting with the desktop, for this user only: an entry in the autostart
 // folder on Linux, a value in the Run key on Windows, a launch agent on a Mac.
-//
+
 // Run from a USB stick, it means: start when that stick goes in, and at login
 // when it is in already. Linux watches the folder that sticks appear in and a
 // Mac starts a launch agent on each new disk; both look for the program at
@@ -15,6 +15,7 @@ interface
 
 const
   TrayOption = '--tray';   // start without showing the window
+  AddOption = '--add';     // the files after it go into the vault
 
 function StartsWithDesktop: boolean;
 procedure SetStartsWithDesktop(Value: boolean);
@@ -255,19 +256,14 @@ end;
 
 function DesktopEntry(const Exec: string): string;
 begin
-  Result := '[Desktop Entry]' + LineEnding +
-    'Type=Application' + LineEnding +
-    'Name=Agneta' + LineEnding +
-    'Comment=Password manager' + LineEnding +
-    'Exec=' + Exec + LineEnding +
-    'Terminal=false' + LineEnding;
+  Result := '[Desktop Entry]' + LineEnding + 'Type=Application' + LineEnding + 'Name=Agneta' + LineEnding + 'Comment=Password manager' +
+    LineEnding + 'Exec=' + Exec + LineEnding + 'Terminal=false' + LineEnding;
 end;
 
 procedure SetPlainStart(Value: boolean);
 begin
   if Value then
-    SaveText(EntryFile, DesktopEntry(FileAssDesktopArgument(ParamStr(0)) + ' ' + TrayOption) +
-      'Icon=' + ExtractFilePath(ParamStr(0)) + 'images/agneta-128.png' + LineEnding)
+    SaveText(EntryFile, DesktopEntry(FileAssDesktopArgument(ParamStr(0)) + ' ' + TrayOption) + 'Icon=' + ExtractFilePath(ParamStr(0)) + 'images/agneta-128.png' + LineEnding)
   else
     DropFile(EntryFile);
 end;
@@ -296,18 +292,10 @@ begin
   Folder := ExcludeTrailingPathDelimiter(ExtractFilePath(ExcludeTrailingPathDelimiter(StickRoot)));
   SaveText(StickScriptFile, StickScript(Folder, PlaceOnStick, '"$f"'));
   SaveText(StickEntryFile, DesktopEntry('/bin/sh ' + FileAssDesktopArgument(StickScriptFile)));
-  SaveText(UnitFile('path'), '[Unit]' + LineEnding +
-    'Description=Start Agneta when its USB stick goes in' + LineEnding + LineEnding +
-    '[Path]' + LineEnding +
-    'PathChanged=' + Folder + LineEnding + LineEnding +
-    '[Install]' + LineEnding +
-    'WantedBy=default.target' + LineEnding);
-  SaveText(UnitFile('service'), '[Unit]' + LineEnding +
-    'Description=Agneta from its USB stick' + LineEnding + LineEnding +
-    '[Service]' + LineEnding +
-    'Type=simple' + LineEnding +
-    'KillMode=process' + LineEnding +
-    'ExecStart=/bin/sh ' + StickScriptFile + LineEnding);
+  SaveText(UnitFile('path'), '[Unit]' + LineEnding + 'Description=Start Agneta when its USB stick goes in' + LineEnding + LineEnding +
+    '[Path]' + LineEnding + 'PathChanged=' + Folder + LineEnding + LineEnding + '[Install]' + LineEnding + 'WantedBy=default.target' + LineEnding);
+  SaveText(UnitFile('service'), '[Unit]' + LineEnding + 'Description=Agneta from its USB stick' + LineEnding + LineEnding + '[Service]' +
+    LineEnding + 'Type=simple' + LineEnding + 'KillMode=process' + LineEnding + 'ExecStart=/bin/sh ' + StickScriptFile + LineEnding);
   RunTool('systemctl', ['--user', 'daemon-reload']);
   if not RunTool('systemctl', ['--user', 'enable', '--now', 'agneta-stick.path']) then
     raise Exception.Create('systemd did not take the rule that starts Agneta when the stick goes in.');

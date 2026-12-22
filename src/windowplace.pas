@@ -12,9 +12,9 @@ uses
 
 // The place and size of a window on this computer, in a file of its own. The
 // size is kept at 96 PPI, so another scaling does not change it.
-procedure SavePlace(Form: TForm; const FileName: string);
+procedure SavePlace(Form: TForm; const FileName: string; const Section: string = 'Window');
 // Call it before the LCL scales the form to the screen.
-procedure RestorePlace(Form: TForm; const FileName: string);
+procedure RestorePlace(Form: TForm; const FileName: string; const Section: string = 'Window');
 // The whole window, title bar and the bar at the bottom included, goes on the
 // work area of its screen, smaller if it has to be.
 procedure FitOnScreen(Form: TForm; FirstStart: boolean);
@@ -27,7 +27,7 @@ implementation
 uses
   Classes, SysUtils, IniFiles, Types, Math, StdCtrls, LCLType, LCLIntf;
 
-procedure SavePlace(Form: TForm; const FileName: string);
+procedure SavePlace(Form: TForm; const FileName: string; const Section: string = 'Window');
 var
   F: TIniFile;
 begin
@@ -35,10 +35,10 @@ begin
     ForceDirectories(ExtractFilePath(FileName));
     F := TIniFile.Create(FileName);
     try
-      F.WriteInteger('Window', 'Left', Form.Left);
-      F.WriteInteger('Window', 'Top', Form.Top);
-      F.WriteInteger('Window', 'Width96', Form.ScaleFormTo96(Form.Width));
-      F.WriteInteger('Window', 'Height96', Form.ScaleFormTo96(Form.Height));
+      F.WriteInteger(Section, 'Left', Form.Left);
+      F.WriteInteger(Section, 'Top', Form.Top);
+      F.WriteInteger(Section, 'Width96', Form.ScaleFormTo96(Form.Width));
+      F.WriteInteger(Section, 'Height96', Form.ScaleFormTo96(Form.Height));
       F.UpdateFile;
     finally
       F.Free;
@@ -48,17 +48,17 @@ begin
   end;
 end;
 
-procedure RestorePlace(Form: TForm; const FileName: string);
+procedure RestorePlace(Form: TForm; const FileName: string; const Section: string = 'Window');
 var
   F: TIniFile;
   W, H: integer;
 begin
   F := TIniFile.Create(FileName);
   try
-    Form.Left := F.ReadInteger('Window', 'Left', Form.Left);
-    Form.Top := F.ReadInteger('Window', 'Top', Form.Top);
-    W := F.ReadInteger('Window', 'Width96', 0);
-    H := F.ReadInteger('Window', 'Height96', 0);
+    Form.Left := F.ReadInteger(Section, 'Left', Form.Left);
+    Form.Top := F.ReadInteger(Section, 'Top', Form.Top);
+    W := F.ReadInteger(Section, 'Width96', 0);
+    H := F.ReadInteger(Section, 'Height96', 0);
   finally
     F.Free;
   end;

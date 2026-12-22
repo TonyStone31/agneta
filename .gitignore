@@ -23,6 +23,7 @@ backup/
 /vaultbackups/
 /vaultattachments/
 /phone.key
+/phone-*.key
 /sessprops.xml
 
 # Kept on this machine

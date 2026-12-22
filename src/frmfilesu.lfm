@@ -1,0 +1,200 @@
+object frmFiles: TfrmFiles
+  Left = 100
+  Height = 640
+  Top = 80
+  Width = 960
+  Caption = 'Files'
+  ClientHeight = 640
+  ClientWidth = 960
+  DesignTimePPI = 96
+  KeyPreview = True
+  Position = poDesigned
+  LCLVersion = '4.99.0.0'
+  OnClose = FormClose
+  OnCreate = FormCreate
+  OnKeyDown = FormKeyDown
+  object pbHead: TPaintBox
+    Left = 0
+    Height = 58
+    Top = 0
+    Width = 960
+    Align = alTop
+    OnPaint = pbHeadPaint
+  end
+  object grdFiles: TDrawGrid
+    Left = 0
+    Height = 582
+    Top = 58
+    Width = 280
+    Align = alLeft
+    AutoFillColumns = True
+    BorderStyle = bsNone
+    ColCount = 1
+    DefaultDrawing = False
+    DefaultRowHeight = 52
+    FixedCols = 0
+    FixedRows = 0
+    GridLineWidth = 0
+    Options = [goRowSelect, goThumbTracking, goSmoothScroll]
+    RowCount = 0
+    ScrollBars = ssAutoVertical
+    TabOrder = 0
+    OnDrawCell = grdFilesDrawCell
+    OnSelection = grdFilesSelection
+  end
+  object splFiles: TSplitter
+    Left = 280
+    Height = 582
+    Top = 58
+    Width = 5
+  end
+  object pnlView: TPanel
+    Left = 285
+    Height = 582
+    Top = 58
+    Width = 675
+    Align = alClient
+    BevelOuter = bvNone
+    ClientHeight = 582
+    ClientWidth = 675
+    Color = clWindow
+    ParentBackground = False
+    ParentColor = False
+    TabOrder = 1
+    object pnlTools: TPanel
+      Left = 0
+      Height = 48
+      Top = 0
+      Width = 675
+      Align = alTop
+      BevelOuter = bvNone
+      ClientHeight = 48
+      ClientWidth = 675
+      Color = clBtnFace
+      ParentBackground = False
+      ParentColor = False
+      TabOrder = 0
+      object lblName: TLabel
+        Left = 12
+        Height = 48
+        Top = 0
+        Width = 343
+        Align = alClient
+        AutoSize = False
+        BorderSpacing.Left = 12
+        Caption = ''
+        Font.Style = [fsBold]
+        Layout = tlCenter
+        ParentFont = False
+        ShowAccelChar = False
+      end
+      object btnDelete: TButton
+        Left = 245
+        Height = 34
+        Top = 7
+        Width = 104
+        Align = alRight
+        BorderSpacing.Left = 6
+        BorderSpacing.Top = 7
+        BorderSpacing.Bottom = 7
+        Caption = 'Delete...'
+        Hint = 'Take the file out of this entry and the vault (Delete)'
+        ShowHint = True
+        TabOrder = 2
+        OnClick = btnDeleteClick
+      end
+      object btnSave: TButton
+        Left = 355
+        Height = 34
+        Top = 7
+        Width = 110
+        Align = alRight
+        BorderSpacing.Left = 6
+        BorderSpacing.Top = 7
+        BorderSpacing.Bottom = 7
+        Caption = 'Save to...'
+        Hint = 'Save a copy of the file, not encrypted (Ctrl+S)'
+        ShowHint = True
+        TabOrder = 0
+        OnClick = btnSaveClick
+      end
+      object btnOpen: TButton
+        Left = 471
+        Height = 34
+        Top = 7
+        Width = 192
+        Align = alRight
+        BorderSpacing.Left = 6
+        BorderSpacing.Top = 7
+        BorderSpacing.Right = 12
+        BorderSpacing.Bottom = 7
+        Caption = 'Open with the system'
+        Hint = 'Open the file with the program your system has for it'
+        ShowHint = True
+        TabOrder = 1
+        OnClick = btnOpenClick
+      end
+    end
+    object imgPicture: TImage
+      Left = 12
+      Height = 510
+      Top = 60
+      Width = 651
+      Align = alClient
+      BorderSpacing.Around = 12
+      Center = True
+      Proportional = True
+      Stretch = True
+      StretchOutEnabled = False
+      Visible = False
+    end
+    object pgMarkdown: TInkPage
+      Left = 0
+      Height = 534
+      Top = 48
+      Width = 675
+      Align = alClient
+      Color = clWindow
+      ParentColor = False
+      StyleSheet.Strings = (
+        'body { margin: 16px 24px 16px 24px }'
+      )
+      TabOrder = 1
+      Visible = False
+      OnLinkClick = pgMarkdownLinkClick
+      OnResource = pgMarkdownResource
+    end
+    object memText: TMemo
+      Left = 0
+      Height = 534
+      Top = 48
+      Width = 675
+      Align = alClient
+      BorderSpacing.Left = 12
+      BorderSpacing.Top = 8
+      BorderStyle = bsNone
+      ParentFont = False
+      ReadOnly = True
+      ScrollBars = ssAutoBoth
+      TabOrder = 2
+      Visible = False
+      WordWrap = False
+    end
+    object lblCannot: TLabel
+      Left = 24
+      Height = 510
+      Top = 60
+      Width = 627
+      Align = alClient
+      Alignment = taCenter
+      AutoSize = False
+      BorderSpacing.Around = 24
+      Caption = ''
+      Font.Color = clGrayText
+      Layout = tlCenter
+      ParentFont = False
+      ShowAccelChar = False
+      WordWrap = True
+    end
+  end
+end

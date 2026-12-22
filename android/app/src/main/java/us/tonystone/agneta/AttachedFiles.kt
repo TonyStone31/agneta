@@ -2,15 +2,15 @@ package us.tonystone.agneta
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Typeface
+import android.graphics.ImageDecoder
+import android.graphics.drawable.AnimatedImageDrawable
+import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.provider.OpenableColumns
-import android.widget.ImageView
-import android.widget.ScrollView
-import android.widget.TextView
 import android.widget.Toast
 import org.json.JSONObject
 import java.nio.ByteBuffer
@@ -18,9 +18,8 @@ import java.nio.charset.CodingErrorAction
 import kotlin.concurrent.thread
 
 /**
- * The files of an entry on the phone. Pictures and text Agneta shows itself;
- * any other kind goes to an app the person picks, after a word that this app
- * can read it.
+ * The files of an entry on the phone: reading, saving, adding and taking off.
+ * Another app can read a file after a word that it may keep a copy.
  */
 class AttachedFiles(
     private val activity: Activity, private val ask: (AlertDialog.Builder) -> Unit,
@@ -32,42 +31,95 @@ class AttachedFiles(
 
     override fun isHere(attached: Attached) = Vault.hasFile(activity, attached)
 
-    override fun open(attached: Attached) {
+    /** The preview is made on a thread, and the bytes go before it comes to the screen. */
+    fun preview(attached: Attached, done: (Result<Preview>) -> Unit) {
+        val round = Vault.round
         thread(name = "file") {
-            val result = runCatching { Vault.openAttached(activity, attached) }
+            val result = runCatching {
+                val data = Vault.openAttached(activity, attached)
+                try {
+                    val moving = animation(data)
+                    val picture = if (moving == null) picture(data) else null
+                    Preview(picture, if (moving == null && picture == null) text(attached.name, data) else null, moving)
+                } finally {
+                    data.fill(0)
+                }
+            }
             activity.runOnUiThread {
-                if (activity.isDestroyed) return@runOnUiThread
-                result.onSuccess { show(attached, it) }
-                    .onFailure { Toast.makeText(activity, it.message ?: "The file could not be opened.", Toast.LENGTH_LONG).show() }
+                if (!activity.isDestroyed && round == Vault.round) done(result)
             }
         }
     }
 
-    private fun show(attached: Attached, data: ByteArray) {
-        val picture = picture(data)
-        val text = if (picture == null) text(attached.name, data) else null
-        when {
-            picture != null -> ask(AlertDialog.Builder(activity).setTitle(attached.name)
-                .setView(ImageView(activity).apply { setImageBitmap(picture); adjustViewBounds = true; contentDescription = attached.name })
-                .setPositiveButton("Close", null))
-            text != null -> ask(AlertDialog.Builder(activity).setTitle(attached.name)
-                .setView(ScrollView(activity).apply {
-                    addView(TextView(activity).apply {
-                        this.text = text
-                        setTextIsSelectable(true)
-                        typeface = Typeface.MONOSPACE
-                        val pad = (16 * resources.displayMetrics.density).toInt()
-                        setPadding(pad, pad / 2, pad, pad / 2)
-                    })
-                })
-                .setPositiveButton("Close", null))
-            else -> ask(AlertDialog.Builder(activity).setTitle("Open with another app?")
-                .setMessage("Agneta cannot show this kind of file itself. The app you choose next can read \"${attached.name}\", and some apps keep a copy of what they open. Agneta takes its own copy away when you come back.")
-                .setPositiveButton("Open with...") { _, _ -> openElsewhere(attached.name, data) }
-                .setNegativeButton("Cancel") { _, _ -> data.fill(0) })
+    /** An animation keeps reading its bytes while it plays: they are wiped when it is put away. */
+    class Moving(val drawable: Drawable, val bytes: ByteArray) {
+        fun stop() {
+            (drawable as? AnimatedImageDrawable)?.stop()
+            bytes.fill(0)
         }
-        if (picture != null || text != null) data.fill(0)
     }
+
+    data class Preview(val picture: Bitmap?, val text: String?, val moving: Moving? = null)
+
+    /** A GIF, or a WebP with more than one picture: null for anything else. */
+    private fun animation(data: ByteArray): Moving? {
+        val head = String(data, 0, minOf(64, data.size), Charsets.ISO_8859_1)
+        val isAnimation = head.startsWith("GIF8") || (head.startsWith("RIFF") && head.regionMatches(8, "WEBP", 0, 4) && "ANIM" in head)
+        if (!isAnimation) return null
+        val bytes = data.copyOf()
+        return runCatching {
+            val drawable = ImageDecoder.decodeDrawable(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { decoder, info, _ ->
+                var sample = 1
+                while (maxOf(info.size.width, info.size.height) / sample > MOST_PIXELS) sample *= 2
+                decoder.setTargetSampleSize(sample)
+            }
+            if (drawable is AnimatedImageDrawable) Moving(drawable, bytes) else { bytes.fill(0); null }
+        }.getOrElse { bytes.fill(0); null }
+    }
+
+    fun choosePlace(attached: Attached): Boolean {
+        val create = Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+            .setType(CopyProvider.typeOf(attached.name)).putExtra(Intent.EXTRA_TITLE, attached.name)
+        return runCatching { activity.startActivityForResult(create, SAVE_CODE) }
+            .onFailure { say("This phone has no place to save files.") }.isSuccess
+    }
+
+    fun save(attached: Attached, where: Uri) = thread(name = "file") {
+        val problem = runCatching {
+            val data = Vault.openAttached(activity, attached)
+            try {
+                (activity.contentResolver.openOutputStream(where, "wt") ?: throw VaultException("The place cannot be written to.")).use { it.write(data) }
+            } finally {
+                data.fill(0)
+            }
+        }.exceptionOrNull()
+        activity.runOnUiThread {
+            say(if (problem == null) "File saved." else "The file was not saved. ${problem.message ?: ""}".trim())
+        }
+    }
+
+    fun askToOpen(attached: Attached) {
+        val round = Vault.round
+        ask(AlertDialog.Builder(activity).setTitle("Open with another app?")
+            .setMessage("The app you choose next can read \"${attached.name}\", and some apps keep a copy of what they open. Agneta takes its own copy away when you come back.")
+            .setPositiveButton("Open with...") { _, _ ->
+                thread(name = "file") {
+                    val result = runCatching { Vault.openAttached(activity, attached) }
+                    activity.runOnUiThread {
+                        result.onSuccess { data ->
+                            try {
+                                if (!activity.isDestroyed && round == Vault.round) openElsewhere(attached.name, data)
+                            } finally {
+                                data.fill(0)
+                            }
+                        }.onFailure { if (!activity.isDestroyed && round == Vault.round) say(it.message ?: "The file could not be opened.") }
+                    }
+                }
+            }
+            .setNegativeButton("Cancel", null))
+    }
+
+    private fun say(text: String) = Toast.makeText(activity, text, Toast.LENGTH_LONG).show()
 
     /** Null for what is no picture. Large ones are made smaller for the screen. */
     private fun picture(data: ByteArray): Bitmap? {
@@ -89,17 +141,14 @@ class AttachedFiles(
     }
 
     private fun openElsewhere(name: String, data: ByteArray) {
-        val uri = try {
-            CopyProvider.openForView(activity, name, data)
-        } finally {
-            data.fill(0)
+        runCatching {
+            val uri = CopyProvider.openForView(activity, name, data)
+            val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, CopyProvider.typeOf(name)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            activity.startActivity(Intent.createChooser(view, null).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+        }.onFailure {
+            CopyProvider.dropOpened(activity)
+            say("The file could not be opened with another app.")
         }
-        val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, CopyProvider.typeOf(name)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        runCatching { activity.startActivity(Intent.createChooser(view, null).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }
-            .onFailure {
-                CopyProvider.dropOpened(activity)
-                Toast.makeText(activity, "No app on this phone opens this kind of file.", Toast.LENGTH_LONG).show()
-            }
     }
 
     override fun add() {
@@ -114,24 +163,7 @@ class AttachedFiles(
         addingTo = null
         if (!ok || where == null) return
         thread(name = "file") {
-            val result = runCatching {
-                val name = activity.contentResolver.query(where, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
-                    if (it.moveToFirst()) it.getString(0) else null
-                }?.takeIf { it.isNotBlank() } ?: "file"
-                val data = activity.contentResolver.openInputStream(where)?.use { input ->
-                    // Android 12 has no readNBytes
-                    val all = java.io.ByteArrayOutputStream()
-                    val buffer = ByteArray(65536)
-                    while (true) {
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        all.write(buffer, 0, count)
-                        if (all.size() > MOST_FILE) throw VaultException("The file is larger than 100 MB.")
-                    }
-                    all.toByteArray()
-                } ?: throw VaultException("The file could not be read.")
-                name to data
-            }
+            val result = runCatching { read(activity, where) }
             activity.runOnUiThread {
                 if (activity.isDestroyed) return@runOnUiThread
                 result.onFailure { Toast.makeText(activity, it.message ?: "The file could not be read.", Toast.LENGTH_LONG).show() }
@@ -157,6 +189,33 @@ class AttachedFiles(
     companion object {
         // apart from the others: 41 Keyboard, 42 CopySaver, 45 the picture of a code, 46 Importer
         const val CODE = 47
+        const val SAVE_CODE = 48
+
+        /** The name another app gives a file, "file" for none. */
+        fun nameOf(context: Context, where: Uri): String = runCatching {
+            context.contentResolver.query(where, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+                if (it.moveToFirst()) it.getString(0) else null
+            }
+        }.getOrNull()?.takeIf { it.isNotBlank() } ?: "file"
+
+        /** The name and all of the file, as it is. Not on the main thread. */
+        fun read(context: Context, where: Uri): Pair<String, ByteArray> {
+            val name = nameOf(context, where)
+            val data = context.contentResolver.openInputStream(where)?.use { input ->
+                // Android 12 has no readNBytes
+                val all = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(65536)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    all.write(buffer, 0, count)
+                    if (all.size() > MOST_FILE) throw VaultException("The file is larger than 100 MB.")
+                }
+                all.toByteArray()
+            } ?: throw VaultException("The file could not be read.")
+            return name to data
+        }
+
         private const val MOST_PIXELS = 2048
         private const val MOST_TEXT = 1024 * 1024
         private const val MOST_FILE = 100 * 1024 * 1024

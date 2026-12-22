@@ -43,6 +43,7 @@ object frmAutoInput: TfrmAutoInput
       Anchors = [akTop, akLeft, akRight]
       AutoSize = False
       OnChange = FillList
+      OnKeyDown = ChooseKeyDown
       TabOrder = 0
       TextHint = 'Name, user name or website'
     end
@@ -55,7 +56,9 @@ object frmAutoInput: TfrmAutoInput
       BorderStyle = bsNone
       ItemHeight = 44
       OnContextPopup = lstLoginsContextPopup
+      OnDblClick = lstLoginsDblClick
       OnDrawItem = lstLoginsDrawItem
+      OnKeyDown = ChooseKeyDown
       OnSelectionChange = lstLoginsSelectionChange
       PopupMenu = mnuLogin
       Style = lbOwnerDrawFixed

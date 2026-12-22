@@ -4,12 +4,12 @@ unit ProgramHome;
 
 // Where Agneta keeps its files: in folders beside the program, the same on a
 // disk and on a USB stick.
-//
-//   vault/      the vault, its log, phone.key, attachments and backups
+
+//   vault/      the vault, its log, phone*.key, attachments and backups
 //   settings/   the choices, the same on every computer
 //   computers/  one file for each computer: where the window goes there
 //   logs/       the diagnostic log
-//
+
 // Started from a USB stick on Linux or a Mac, the program first copies itself
 // to a folder of this user on the computer and runs from there, with the
 // folders still on the stick; Windows loads the whole program into memory
@@ -29,6 +29,9 @@ function ComputerFile: string;
 // The program on the stick, when this one is the copy of it.
 function ProgramFile: string;
 function RunsFromStick: boolean;
+// Where copies of attachments go for other programs, with a path delimiter:
+// beside the running copy, in memory on Linux.
+function OpenFilesFolder: string;
 // The stick is gone.
 function HomeGone: boolean;
 // Holds the vault folder for this copy of Agneta while it runs. False when
@@ -144,9 +147,9 @@ procedure EndAtOnce;
 begin
   {$IFDEF WINDOWS}
   TerminateProcess(GetCurrentProcess, 0);
-  {$ELSE}
+{$ELSE}
   fpExit(0);
-  {$ENDIF}
+{$ENDIF}
 end;
 
 {$IFDEF DARWIN}
@@ -156,12 +159,12 @@ function gethostuuid(id: PByte; wait: Pointer): longint; cdecl; external 'c';
 function HoldVaultFolder: boolean;
 begin
   if FHold = nil then
-    try
-      ForceDirectories(VaultFolder);
-      FHold := TFileStream.Create(VaultFolder + 'in-use.lock', fmCreate or fmShareExclusive);
-    except
-      FHold := nil;
-    end;
+  try
+    ForceDirectories(VaultFolder);
+    FHold := TFileStream.Create(VaultFolder + 'in-use.lock', fmCreate or fmShareExclusive);
+  except
+    FHold := nil;
+  end;
   Result := FHold <> nil;
 end;
 
@@ -296,9 +299,17 @@ begin
   end;
 end;
 {$ELSE}
+
 function OnStick(const Path: string): boolean;
 begin
   Result := False;
+end;
+{$ENDIF}
+
+{$IFDEF WINDOWS}
+function OpenFilesFolder: string;
+begin
+  Result := GetTempDir(False) + 'agneta-open' + PathDelim;
 end;
 {$ENDIF}
 
@@ -315,7 +326,7 @@ begin
   else
     Result := Original;
 end;
-{$ELSE}
+  {$ELSE}
 begin
   Result := Original;
 end;
@@ -334,6 +345,11 @@ begin
   {$ENDIF}
 end;
 
+function OpenFilesFolder: string;
+begin
+  Result := ExtractFilePath(ExcludeTrailingPathDelimiter(RunFolder)) + 'agneta-open' + PathDelim;
+end;
+
 function RunCopyOf(const Original: string): string;
 begin
   Result := RunFolder + Copy(Original, Length(CopiedPart(Original)) - Length(ExtractFileName(CopiedPart(Original))) + 1, MaxInt);
@@ -343,8 +359,7 @@ function SameFile(const A, B: string): boolean;
 var
   SA, SB: TRawByteSearchRec;
 begin
-  Result := (FindFirst(A, faAnyFile, SA) = 0) and (FindFirst(B, faAnyFile, SB) = 0) and
-    (SA.Size = SB.Size) and (SA.TimeStamp = SB.TimeStamp);
+  Result := (FindFirst(A, faAnyFile, SA) = 0) and (FindFirst(B, faAnyFile, SB) = 0) and (SA.Size = SB.Size) and (SA.TimeStamp = SB.TimeStamp);
   FindClose(SA);
   FindClose(SB);
 end;

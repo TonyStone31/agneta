@@ -248,8 +248,13 @@ object Vault {
         val key = hexBytes(attached.key)
         try {
             val plain = synchronized(this) { openFile(file.readBytes(), key, attached.id.toByteArray()) }
-            if (hex(Crypto.sha256(plain)) != attached.sha256.lowercase()) throw VaultException("The file for \"${attached.name}\" is damaged.")
-            return plain
+            try {
+                if (hex(Crypto.sha256(plain)) != attached.sha256.lowercase()) throw VaultException("The file for \"${attached.name}\" is damaged.")
+                return plain
+            } catch (problem: Throwable) {
+                plain.fill(0)
+                throw problem
+            }
         } finally {
             key.fill(0)
         }

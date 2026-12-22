@@ -42,12 +42,21 @@ const
   AskedMs = 2 * 60000;
   // before a site in the list of programs a login is offered in
   SiteKey = 'site:';
+  // before a program and the title of one of its windows, where a login was
+  // typed with the assistant: offered there again when that window comes up
+  WindowKey = 'window:';
 
 // Whether the entry is for the site of that page.
 function BelongsTo(Entry: TVaultEntry; const URL: string): boolean;
 // The login is offered at this site from now on, whatever address it is kept
 // with. False when it was already.
 function OfferAtSite(Entry: TVaultEntry; const Host: string): boolean;
+// As kept in the list of programs; '' without a program or a title, and for
+// a window whose title does not ask for a password, such as a terminal.
+function WindowMark(const ProgramName, Title: string): string;
+function AsksForPassword(const Title: string): boolean;
+// For the menus: what one in the list of programs is.
+function ProgramShown(const ProgramName: string): string;
 // The login in the vault that this is, or nil.
 function LoginOf(Vault: TVault; const URL, UserName: string): TVaultEntry;
 // The same for what was typed into a page. Without a user name it may be any of
@@ -119,7 +128,7 @@ type
   TLockedMemory = class
   private
     FSalt: TBytes;
-    FKnown, FQuiet: TStringList;
+    FKnown, FQuiet, FWindows: TStringList;
     function Mark(const Text: string): string;
   public
     constructor Create;
@@ -130,6 +139,8 @@ type
     // False before the first Learn: then nothing is known.
     function Knows(const Login: TSeenLogin): boolean;
     function IsQuiet(const Host: string): boolean;
+    // A window a login was typed into before, as WindowMark has it.
+    function KnowsWindow(const AMark: string): boolean;
   end;
 
 implementation
@@ -146,6 +157,38 @@ end;
 function OfferAtSite(Entry: TVaultEntry; const Host: string): boolean;
 begin
   Result := Entry.AddProgram(SiteKey + Host);
+end;
+
+function AsksForPassword(const Title: string): boolean;
+const
+  Words: array[0..9] of string = ('password', 'passphrase', 'passcode', 'sign in', 'sign-in', 'log in', 'login',
+    'log-in', 'authenticat', 'credential');
+var
+  Lower, W: string;
+begin
+  Lower := LowerCase(Title);
+  for W in Words do
+    if Pos(W, Lower) > 0 then
+      Exit(True);
+  Result := False;
+end;
+
+function WindowMark(const ProgramName, Title: string): string;
+begin
+  Result := '';
+  if (ProgramName <> '') and AsksForPassword(Title) then
+    Result := WindowKey + ProgramName + '|' + Trim(Title);
+end;
+
+function ProgramShown(const ProgramName: string): string;
+var
+  Rest: string;
+begin
+  Result := ProgramName;
+  if not StartsStr(WindowKey, ProgramName) then
+    Exit;
+  Rest := Copy(ProgramName, Length(WindowKey) + 1, MaxInt);
+  Result := Copy(Rest, 1, Pos('|', Rest) - 1) + ', window "' + Copy(Rest, Pos('|', Rest) + 1, MaxInt) + '"';
 end;
 
 function LoginOf(Vault: TVault; const URL, UserName: string): TVaultEntry;
@@ -367,12 +410,16 @@ begin
   FQuiet := TStringList.Create;
   FQuiet.Sorted := True;
   FQuiet.Duplicates := dupIgnore;
+  FWindows := TStringList.Create;
+  FWindows.Sorted := True;
+  FWindows.Duplicates := dupIgnore;
 end;
 
 destructor TLockedMemory.Destroy;
 begin
   FKnown.Free;
   FQuiet.Free;
+  FWindows.Free;
   inherited Destroy;
 end;
 
@@ -396,7 +443,9 @@ begin
     Sites := [HostOf(Entry[efURL])];
     for Used in Entry.Programs do
       if StartsStr(SiteKey, Used) then
-        Insert(Copy(Used, Length(SiteKey) + 1), Sites, Length(Sites));
+        Insert(Copy(Used, Length(SiteKey) + 1), Sites, Length(Sites))
+      else if StartsStr(WindowKey, Used) then
+        FWindows.Add(Mark(Used));
     for Host in Sites do
       if Host <> '' then
       begin
@@ -412,7 +461,13 @@ procedure TLockedMemory.Clear;
 begin
   FKnown.Clear;
   FQuiet.Clear;
+  FWindows.Clear;
   FSalt := nil;
+end;
+
+function TLockedMemory.KnowsWindow(const AMark: string): boolean;
+begin
+  Result := (FSalt <> nil) and (AMark <> '') and (FWindows.IndexOf(Mark(AMark)) >= 0);
 end;
 
 function TLockedMemory.Knows(const Login: TSeenLogin): boolean;

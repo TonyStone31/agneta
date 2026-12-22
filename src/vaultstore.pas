@@ -26,6 +26,9 @@ const
   MaxAttachmentSize = 100 * 1024 * 1024;
 
 type
+  // the phones of one computer, each by the ID of its key
+  TOwnIDs = array of TBytes;
+
   // Somebody else wrote the file since it was read.
   EVaultChanged = class(EVaultError);
   // Changes from a copy of another vault.
@@ -191,9 +194,9 @@ type
     // Merges another copy of this vault that was changed elsewhere: its
     // entries, and what was removed there. True when this one is different
     // now. Raises with nothing changed when the copy does not open; one with
-    // another master password needs that. Own is the ID of the phone here. Same
+    // another master password needs that. Own are the IDs of the phones here. Same
     // says that Data has all of this too, and is as good as a new file.
-    function TakeChanges(const Data, Own: TBytes; out Same: boolean; const APassword: string = ''): boolean;
+    function TakeChanges(const Data: TBytes; const Own: TOwnIDs; out Same: boolean; const APassword: string = ''): boolean;
     // One change as the phone app writes it, a JSON object: "id" of the entry,
     // and the values that are to be different, by their names in the file.
     // "new" makes an entry with this ID; "kind" is one of KindKeys then. "trash"
@@ -1340,13 +1343,22 @@ end;
 
 // The ways in that other computers made. Of two for the same one, Own is right
 // here and any other there. Same is False when Theirs lacks one of mine.
-function TakeKeys(var Mine: TVaultLock; const Theirs: TVaultLock; const Own: TBytes; out Same: boolean): boolean;
+function TakeKeys(var Mine: TVaultLock; const Theirs: TVaultLock; const Own: TOwnIDs; out Same: boolean): boolean;
 
   function IndexIn(const Lock: TVaultLock; const ID: TBytes): integer;
   begin
     Result := High(Lock.Keys);
     while (Result >= 0) and not SameBytes(Lock.Keys[Result].Credential, ID) do
       Dec(Result);
+  end;
+
+  function IsOwn(const ID: TBytes): boolean;
+  var
+    Mine: TBytes;
+  begin
+    Result := False;
+    for Mine in Own do
+      Result := Result or SameBytes(Mine, ID);
   end;
 
 var
@@ -1360,7 +1372,7 @@ begin
   for Key in Theirs.Keys do
   begin
     I := IndexIn(Mine, Key.Credential);
-    if (I >= 0) and (SameBytes(Mine.Keys[I].Sealed, Key.Sealed) or SameBytes(Key.Credential, Own)) then
+    if (I >= 0) and (SameBytes(Mine.Keys[I].Sealed, Key.Sealed) or IsOwn(Key.Credential)) then
       Continue;
     // a file holds only so many; the computer left out unlocks with the password
     if (I < 0) and (Length(Mine.Keys) >= MaxKeys) then
@@ -1394,7 +1406,7 @@ begin
     Same := Same and ((Key.Kind <> kkWords) or (IndexIn(Mine, Key.Credential) >= 0));
 end;
 
-function TVault.TakeChanges(const Data, Own: TBytes; out Same: boolean; const APassword: string): boolean;
+function TVault.TakeChanges(const Data: TBytes; const Own: TOwnIDs; out Same: boolean; const APassword: string): boolean;
 var
   Theirs: TVault;
   ALock: TVaultLock;
