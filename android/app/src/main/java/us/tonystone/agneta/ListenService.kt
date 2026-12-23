@@ -129,6 +129,9 @@ class ListenService : Service() {
                 Talks.main.removeCallbacks(late)
                 when (first[0].toInt().toChar()) {
                     'P' -> pair(wire, first, socket, from)
+                    // another person: their pairing, and the one talk they have, about shared groups only
+                    'Q' -> { Talks.main.removeCallbacks(late); People.pair(this, wire, first, from) }
+                    'S' -> People(this).answer(wire, first)
                     'U' -> unlock(wire, first, input)
                     'H' -> hold(wire, first, input)
                     'V' -> takeDelivery(wire, first, Delivery.VERSION) { receiveVault(wire, first, socket, it) }.also { lastWords(wire, socket) }

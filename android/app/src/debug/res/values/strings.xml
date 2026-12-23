@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- the test build installs beside the real app, with a vault of its own -->
+    <string name="app_name">Agneta Test</string>
+</resources>

@@ -56,6 +56,7 @@
         </activity>
 
         <activity android:name=".SetupActivity" />
+        <activity android:name=".PeopleActivity" />
 
         <!-- the words on the screen are nowhere else, so it is never built again -->
         <activity

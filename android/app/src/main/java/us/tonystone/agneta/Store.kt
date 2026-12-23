@@ -94,7 +94,10 @@ class Store(context: Context) {
             .putString(mark + "address", address).commit())
     }
 
-    val isPaired: Boolean get() = prefs.all.keys.any { it.endsWith(NAME) || it.endsWith(PHONE) }
+    val isPaired: Boolean get() = prefs.all.keys.any { it.endsWith(NAME) || it.endsWith(PHONE) } || hasPeople
+    /** People that shared groups go to; People keeps them. Their phones call this one too. */
+    private val peoplePrefs = context.getSharedPreferences("people", Context.MODE_PRIVATE)
+    private val hasPeople get() = peoplePrefs.all.isNotEmpty()
 
     fun find(id: ByteArray): Computer? = computers.find { MessageDigest.isEqual(it.id, id) }
 

@@ -317,7 +317,11 @@ class MainActivity : OpenActivity() {
         val line = StatusLine(status).also { statusLine?.stop(); statusLine = it }
         fun showStatus() {
             val ago = DateUtils.getRelativeTimeSpanString(Vault.receivedAt(this), System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
-            val vault = Vault.revision + " · " + when {
+            // a nudge for what the people of a shared group do not have yet
+            val everything = Vault.entries.orEmpty() + Vault.trash
+            val behind = People(this).all.map { it to it.waiting(everything) }.filter { it.first.groups.isNotEmpty() && it.second > 0 }
+            val vault = if (behind.isNotEmpty()) behind.first().let { (person, count) -> (if (count == 1) "1 change" else "$count changes") + " not shared with ${person.name} yet" }
+                else Vault.revision + " · " + when {
                 store.others.isEmpty() -> if (Vault.isSaved(this)) "copy saved" else "only on this phone"
                 !Vault.isChanged(this) -> "synced $ago"
                 store.computers.none { !it.isPhone } -> "not on the other phone yet"
@@ -430,6 +434,7 @@ class MainActivity : OpenActivity() {
         menu.add("One-time codes").setOnMenuItemClickListener { openAside(Aside.Codes); true }
         if (Vault.exists(this@MainActivity)) menu.add("Save a copy of the vault...").setOnMenuItemClickListener { ask(copies.question()); true }
         menu.add("Import from LastPass...").setOnMenuItemClickListener { importer.begin(); true }
+        menu.add("People").setOnMenuItemClickListener { startActivity(Intent(this@MainActivity, PeopleActivity::class.java)); true }
         menu.add("Trash").setOnMenuItemClickListener { openAside(Aside.Trash); true }
         menu.add("Settings").setOnMenuItemClickListener { startActivity(Intent(this@MainActivity, SetupActivity::class.java)); true }
         show()
@@ -532,6 +537,29 @@ class MainActivity : OpenActivity() {
     }
 
     /** What is wanted most of an entry, without opening it. */
+    /** Into a shared group, where the people of that group get it. */
+    private fun share(entry: Entry) {
+        val groups = Vault.groups
+        if (groups.isEmpty()) return ask(AlertDialog.Builder(this).setTitle("No shared group yet")
+            .setMessage("Entries are shared by putting them in a shared group, for example Family. Make one under \"People\" first.")
+            .setPositiveButton("People") { _, _ -> startActivity(Intent(this, PeopleActivity::class.java)) }.setNegativeButton("Cancel", null))
+        ask(AlertDialog.Builder(this).setTitle("Share \"${entry.title}\" in").setItems(groups.map { it.name }.toTypedArray()) { _, i ->
+            Vault.share(this, entry, groups[i]) { problem ->
+                Toast.makeText(this, problem ?: "It is in \"${groups[i].name}\" now. The people of that group get it with the next sync.", Toast.LENGTH_LONG).show()
+                if (problem == null) show()
+            }
+        }.setNegativeButton("Cancel", null))
+    }
+
+    private fun stopSharing(entry: Entry) = ask(AlertDialog.Builder(this).setTitle("Stop sharing \"${entry.title}\"?")
+        .setMessage("It goes back into your own vault. The others lose it with their next sync, but they may have seen or copied it; change its password if that matters.")
+        .setPositiveButton("Stop sharing") { _, _ ->
+            Vault.unshare(this, entry) { problem ->
+                Toast.makeText(this, problem ?: "It is only yours again.", Toast.LENGTH_LONG).show()
+                if (problem == null) show()
+            }
+        }.setNegativeButton("Cancel", null))
+
     private fun showRowMenu(entry: Entry) {
         // a newer one can come while the menu is open
         fun now() = Vault.entries?.find { it.id == entry.id } ?: entry
@@ -551,6 +579,7 @@ class MainActivity : OpenActivity() {
             if (site != null && entry.password != "") add("Copy the password and open the website" to { copy("Password", now().password); browse(site) })
             if (site != null && entry.isLogin) add("Change the password on the site" to { ChangePage.of(this@MainActivity, now().url)?.let(::browse) })
             add("Edit" to { edit(Draft(now(), entry.kind)) })
+            if (entry.shared != "") add("Stop sharing" to { stopSharing(now()) }) else add("Share..." to { share(now()) })
         }
         ask(AlertDialog.Builder(this).setTitle(entry.title).setItems(choices.map { it.first }.toTypedArray()) { _, i -> choices[i].second() })
     }

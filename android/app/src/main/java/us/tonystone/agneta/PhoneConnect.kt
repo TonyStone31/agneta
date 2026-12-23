@@ -63,7 +63,7 @@ class PhoneConnect(private val activity: Activity, private val screen: Screen, p
             val until = SystemClock.elapsedRealtime() + WAIT_MS
             while (!stopped && SystemClock.elapsedRealtime() < until) {
                 // an emulator has no Bluetooth; the test build reaches another one over TCP
-                val near = (if (BuildConfig.DEBUG) listOf("tcp:10.0.2.2:47321") else emptyList()) + (if (adapter?.isEnabled == true) phonesNear(adapter) else emptyList())
+                val near = (if (BuildConfig.DEBUG) listOf("tcp:10.0.2.2:47321") else emptyList()) + (if (adapter?.isEnabled == true) PhoneSync.near(activity, adapter) else emptyList())
                 for (address in near) {
                     if (stopped) return@thread
                     try {
@@ -81,31 +81,6 @@ class PhoneConnect(private val activity: Activity, private val screen: Screen, p
             }
             end("No phone was found that waits for this one. Agneta has to be open there, on the screen that waits, and the phone visible.")
         }
-    }
-
-    /** The addresses of the phones that can be seen now. One search takes about twelve seconds. */
-    @SuppressLint("MissingPermission")
-    private fun phonesNear(adapter: BluetoothAdapter): List<String> {
-        val found = LinkedHashSet<String>()
-        val over = CountDownLatch(1)
-        val hears = object : BroadcastReceiver() {
-            override fun onReceive(context: Context, intent: Intent) {
-                if (intent.action == BluetoothAdapter.ACTION_DISCOVERY_FINISHED) return over.countDown()
-                // the call with the class is from Android 13
-                @Suppress("DEPRECATION")
-                val device = intent.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE) ?: return
-                if (device.bluetoothClass?.majorDeviceClass == BluetoothClass.Device.Major.PHONE) synchronized(found) { found += device.address }
-            }
-        }
-        activity.registerReceiver(hears, IntentFilter(BluetoothDevice.ACTION_FOUND).apply { addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED) })
-        try {
-            runCatching { adapter.cancelDiscovery() }
-            if (adapter.startDiscovery()) over.await(20, TimeUnit.SECONDS)
-        } finally {
-            runCatching { adapter.cancelDiscovery() }
-            runCatching { activity.unregisterReceiver(hears) }
-        }
-        return synchronized(found) { found.toList() }
     }
 
     private fun compare(pairing: CallPairing, address: String) {

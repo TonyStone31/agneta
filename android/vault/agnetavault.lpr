@@ -9,6 +9,8 @@ uses
   ClpIIesEngine, // first, as another unit spells it in a way Linux does not find
   Classes,
   SysUtils,
+  fpjson,
+  jsonparser,
   jni,
   VaultCrypt,
   VaultStore,
@@ -923,6 +925,112 @@ uses
     end;
   end;
 
+  // Two files in one answer: four bytes for the length of the first, then both.
+  function Both(const First, Second: TBytes): TBytes;
+  var
+    N: integer;
+  begin
+    N := Length(First);
+    Result := Concat(TBytes.Create(byte(N shr 24), byte(N shr 16), byte(N shr 8), byte(N)), First, Second);
+  end;
+
+  // Shared groups; vaultstore.pas says what they are. What says which:
+  // 1 a new group: the own file, its key, the name. Returns the own file with
+  //   the group's key in it, and the group's file.
+  // 2 keeps a group somebody gave: the own file, its key, the group as JSON
+  //   with id, name and key. Returns the own file.
+  // 3 lets go of a group: the own file, its key, the group's ID. Returns the own file.
+  // 4 moves an entry: the file it is in, that file's key, the entry's ID, the
+  //   file it goes to, that file's key. Returns both files.
+  function Shared(Env: PJNIEnv; This: jobject; What: jint; AFile, AKey, AText, AOther, AOtherKey: jbyteArray): jbyteArray; cdecl;
+  var
+    Vault, Other: TVault;
+    Key, OtherKey, GroupFile: TBytes;
+    Text: string;
+    Group: TSharedGroup;
+    Entry: TVaultEntry;
+    Json: TJSONData;
+  begin
+    Result := nil;
+    Vault := nil;
+    Other := nil;
+    Key := nil;
+    OtherKey := nil;
+    Group := Default(TSharedGroup);
+    try
+      try
+        Key := FromJava(Env, AKey);
+        Vault := VaultIn(FromJava(Env, AFile), Copy(Key, 0, Length(Key)));
+        Text := BytesToText(FromJava(Env, AText));
+        case What of
+          1:
+          begin
+            GroupFile := NewSharedVault(Text, Group);
+            Vault.AddShared(Group);
+            Inc(Vault.Revision);
+            Result := ToJava(Env, Both(Vault.Sealed, GroupFile));
+          end;
+          2:
+          begin
+            Json := GetJSON(Text);
+            try
+              Group.ID := TJSONObject(Json).Strings['id'];
+              Group.Name := TJSONObject(Json).Strings['name'];
+              Group.Key := HexToBytes(TJSONObject(Json).Strings['key']);
+            finally
+              Json.Free;
+            end;
+            Vault.AddShared(Group);
+            Inc(Vault.Revision);
+            Result := ToJava(Env, Vault.Sealed);
+          end;
+          3:
+          begin
+            Vault.DropShared(Text);
+            Inc(Vault.Revision);
+            Result := ToJava(Env, Vault.Sealed);
+          end;
+          4:
+          begin
+            OtherKey := FromJava(Env, AOtherKey);
+            Other := VaultIn(FromJava(Env, AOther), Copy(OtherKey, 0, Length(OtherKey)));
+            if Vault.IsShared = Other.IsShared then
+              raise EVaultError.Create('An entry moves between your own vault and a shared group.');
+            Entry := Vault.Find(Text);
+            if Entry = nil then
+              raise EVaultError.Create('The entry is not there anymore.');
+            // their files lie with the own vault and do not travel yet
+            if Length(Entry.Attachments) > 0 then
+              raise EVaultError.Create('An entry with attached files cannot be shared yet. Take the files out first.');
+            Vault.MoveTo(Entry, Other);
+            Inc(Vault.Revision);
+            Inc(Other.Revision);
+            Result := ToJava(Env, Both(Vault.Sealed, Other.Sealed));
+          end;
+          else
+            raise EVaultError.Create('Not known.');
+        end;
+      finally
+        if Vault <> nil then
+        begin
+          Vault.WipeKey;
+          Vault.Free;
+        end;
+        if Other <> nil then
+        begin
+          Other.WipeKey;
+          Other.Free;
+        end;
+        Wipe(Key);
+        Wipe(OtherKey);
+        Wipe(Group.Key);
+      end;
+    except
+      on E: Exception do
+        Fail(Env, E);
+    end;
+  end;
+
 type
   // The security key held to the phone, reached through KeyCard.exchange in
   // Kotlin, which sends one APDU over NFC.
@@ -1061,6 +1169,7 @@ exports
   KemSecret Name 'Java_us_tonystone_agneta_Vault_kemReceive',
   KemSendTo Name 'Java_us_tonystone_agneta_Vault_kemSendTo',
   Merged Name 'Java_us_tonystone_agneta_Vault_merged',
+  Shared Name 'Java_us_tonystone_agneta_Vault_shared',
   NewPassword Name 'Java_us_tonystone_agneta_Vault_newPassword',
   KeyWithSecret Name 'Java_us_tonystone_agneta_Vault_keyWithSecret',
   KeyWithPassword Name 'Java_us_tonystone_agneta_Vault_keyWithPassword',

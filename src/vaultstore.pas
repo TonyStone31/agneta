@@ -1450,7 +1450,7 @@ begin
     if MarkOf(M.ID, FSharedGone) < 0 then
       Insert(M, FSharedGone, Length(FSharedGone));
   for G in Theirs.FShared do
-    if SharedIndex(G.ID) < 0 then
+    if not FIsShared and (SharedIndex(G.ID) < 0) then
       Insert(G, FShared, Length(FShared));
   for I := High(FShared) downto 0 do
     if MarkOf(FShared[I].ID, FSharedGone) >= 0 then

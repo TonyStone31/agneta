@@ -1,7 +1,15 @@
 package us.tonystone.agneta
 
 import android.annotation.SuppressLint
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothClass
+import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
+import android.content.BroadcastReceiver
+import android.content.Intent
+import android.content.IntentFilter
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.SystemClock
@@ -53,6 +61,31 @@ object PhoneSync {
             throw e
         }
         return socket to Wire(socket.inputStream, socket.outputStream)
+    }
+
+    /** The addresses of the phones that can be seen now. One search takes about twelve seconds. */
+    @SuppressLint("MissingPermission")
+    fun near(context: Context, adapter: BluetoothAdapter): List<String> {
+        val found = LinkedHashSet<String>()
+        val over = CountDownLatch(1)
+        val hears = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                if (intent.action == BluetoothAdapter.ACTION_DISCOVERY_FINISHED) return over.countDown()
+                // the call with the class is from Android 13
+                @Suppress("DEPRECATION")
+                val device = intent.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE) ?: return
+                if (device.bluetoothClass?.majorDeviceClass == BluetoothClass.Device.Major.PHONE) synchronized(found) { found += device.address }
+            }
+        }
+        context.registerReceiver(hears, IntentFilter(BluetoothDevice.ACTION_FOUND).apply { addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED) })
+        try {
+            runCatching { adapter.cancelDiscovery() }
+            if (adapter.startDiscovery()) over.await(20, TimeUnit.SECONDS)
+        } finally {
+            runCatching { adapter.cancelDiscovery() }
+            runCatching { context.unregisterReceiver(hears) }
+        }
+        return synchronized(found) { found.toList() }
     }
 
     private fun <T> call(context: Context, phone: Store.Computer, talk: (Wire) -> T): T {

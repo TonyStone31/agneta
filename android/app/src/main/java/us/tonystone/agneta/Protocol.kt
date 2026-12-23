@@ -125,6 +125,8 @@ object Crypto {
 }
 
 private val PAIRING = "Agneta pair 2".toByteArray()
+/** The pairing with another person, who gets shared groups and nothing else. Its keys fit no other talk. */
+val PERSON_PAIRING = "Agneta person 1".toByteArray()
 private val UNLOCKING = "Agneta unlock 1".toByteArray()
 private val VAULT = "Agneta vault 1".toByteArray()
 private val APP = "Agneta app 1".toByteArray()
@@ -135,7 +137,7 @@ private fun text(bytes: ByteArray) =
     String(bytes).filter { !it.isISOControl() }.take(40).ifBlank { "computer" }
 
 /** One pairing. The steps have to be called in this order. */
-class Pairing(private val wire: Wire, first: ByteArray, phoneName: String) {
+class Pairing @JvmOverloads constructor(private val wire: Wire, first: ByteArray, phoneName: String, purpose: ByteArray = PAIRING) {
     val computer: String
     /** Where the call came from: a Bluetooth address, for a phone that is called back later. */
     var from = ""
@@ -165,9 +167,9 @@ class Pairing(private val wire: Wire, first: ByteArray, phoneName: String) {
         val reveal = wire.receive()
         if (reveal.size != 1 + Crypto.POINT + Crypto.NONCE || reveal[0] != 'R'.code.toByte()) throw ProtocolError("unexpected")
         val theirs = reveal.copyOfRange(1, reveal.size)
-        if (!MessageDigest.isEqual(promise, Crypto.sha256(PAIRING, theirs, computerName))) throw ProtocolError("broken promise")
+        if (!MessageDigest.isEqual(promise, Crypto.sha256(purpose, theirs, computerName))) throw ProtocolError("broken promise")
         curveSecret = Crypto.agree(keys, theirs.copyOf(Crypto.POINT))
-        transcript = Crypto.sha256(PAIRING, theirs, own, byteArrayOf(computerName.size.toByte()), computerName, name)
+        transcript = Crypto.sha256(purpose, theirs, own, byteArrayOf(computerName.size.toByte()), computerName, name)
         number = Crypto.number(transcript, 6)
     }
 
@@ -192,7 +194,7 @@ class Pairing(private val wire: Wire, first: ByteArray, phoneName: String) {
 }
 
 /** The computer's public key out of a request, which has to be from the paired one. */
-private fun checked(message: ByteArray, channelKey: ByteArray): ByteArray {
+internal fun checked(message: ByteArray, channelKey: ByteArray): ByteArray {
     val signed = message.copyOf(message.size - Crypto.HASH)
     if (!MessageDigest.isEqual(message.copyOfRange(signed.size, message.size), Crypto.hmac(channelKey, "ask".toByteArray(), signed)))
         throw ProtocolError("not the paired computer")

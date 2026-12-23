@@ -499,7 +499,7 @@ class MasterActivity : Activity() {
         val state = getSystemService(BiometricManager::class.java).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG)
         val isPossible = state == BiometricManager.BIOMETRIC_SUCCESS || state == BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED
         if (!isPossible || store.opens(Vault.sealed(this)) != null) return done("")
-        page("Open it with your fingerprint or face?", "Then the master password is needed only now and then. Type it once in a while anyway, so that you do not forget it.", problem)
+        page("Open it with your fingerprint or face?", "Then the master password is needed only now and then. Type it once in a while anyway, so that you do not forget it.\n\nWhen a fingerprint or face is added or changed on this phone, Android throws the key away. The master password is then needed once to turn this on again, so keep it where you can get to it.", problem)
         if (state == BiometricManager.BIOMETRIC_SUCCESS) screen.button("Use my fingerprint or face") { takeFinger() }
         else {
             screen.text("This phone has no fingerprint or face yet. Add one in its settings, and come back here. Android may ask for a screen lock first.")
@@ -532,7 +532,7 @@ class MasterActivity : Activity() {
                     }
                 }, { problem -> offerFinger(key!!, "It was not set up. ${problem.message ?: ""}".trim()) }) {
                     Talks.tellAll("changed")
-                    done("Your fingerprint or face opens the vault now.")
+                    done("Your fingerprint or face opens the vault now. If the fingerprints or faces on this phone change, the master password is needed once again.")
                 }
             }
         }

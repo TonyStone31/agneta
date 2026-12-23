@@ -48,6 +48,9 @@ data class Attached(val id: String, val name: String, val size: Long, val key: S
     override fun toString() = name
 }
 
+/** A group of entries shared with other people: a vault file of its own, whose key the own vault keeps. */
+class Group(val id: String, val name: String, val key: String, val mine: Boolean)
+
 class Entry(
     val id: String, val kind: Kind, val favorite: Boolean, val name: String, val url: String, val user: String, val password: String,
     val codeSecret: String, val notes: String, val group: String, val extra: List<Pair<String, String>>, val attachments: List<Attached>,
@@ -56,7 +59,9 @@ class Entry(
     /** What a card or a person has besides, by the names in the file. */
     val more: Map<String, String> = emptyMap(),
     /** A login's passkey as passkeys.pas writes it, or "". */
-    val passkey: String = ""
+    val passkey: String = "",
+    /** The ID of the shared group it is in, or "" for one of the own vault. */
+    val shared: String = ""
 ) {
     val isNote get() = kind == Kind.Note
     val isLogin get() = kind == Kind.Login
@@ -76,7 +81,9 @@ class Entry(
         .joinToString("\n").lowercase()
 
     /** The line under its name in the lists. */
-    val below: String get() = when (kind) {
+    val below: String get() = if (shared == "") ownBelow else "Shared in ${Vault.groups.find { it.id == shared }?.name ?: "a group"}" + ownBelow.let { if (it == "") "" else "  ·  $it" }
+
+    private val ownBelow: String get() = when (kind) {
         Kind.Login -> user
         Kind.Note -> "Note"
         Kind.Card -> listOf(card?.masked ?: "", if (card?.isExpired == true) "expired" else "").filter { it != "" }.joinToString("  -  ").ifEmpty { "Bank card" }
@@ -132,6 +139,7 @@ object Vault {
     private external fun kemReceive(seed: ByteArray, sealed: ByteArray): ByteArray
     private external fun kemSendTo(key: ByteArray): ByteArray
     private external fun merged(file: ByteArray, key: ByteArray, theirs: ByteArray, own: ByteArray): ByteArray
+    private external fun shared(what: Int, file: ByteArray, key: ByteArray, text: ByteArray, other: ByteArray, otherKey: ByteArray): ByteArray
     private external fun passkeyNew(site: ByteArray, user: ByteArray, algorithms: ByteArray, verified: Boolean): ByteArray
     private external fun passkeySign(line: ByteArray, hash: ByteArray, verified: Boolean): ByteArray
     private external fun passkeyFits(site: ByteArray, host: ByteArray): Int
@@ -191,6 +199,7 @@ object Vault {
         trash = opened.trash
         revision = opened.revision
         made = opened.made
+        groups = opened.groups
     }
 
     /** Goes up with each lock. What was begun before that does not open it anymore. */
@@ -215,6 +224,9 @@ object Vault {
         private set
     /** Of the file they came from. The computer shows the same when it has the same. */
     var revision = ""
+        private set
+    /** The shared groups this vault has the keys of. Their entries are among entries, each with the group's ID. */
+    @Volatile var groups: List<Group> = emptyList()
         private set
     /** Opens the file again for changes. There as long as the entries are. */
     private var key: ByteArray? = null
@@ -282,6 +294,8 @@ object Vault {
      */
     fun attach(context: Context, entryId: String, name: String, data: ByteArray, done: (String?) -> Unit) {
         if (data.size > MOST_FILE_BYTES) return done("The file is larger than 100 MB.")
+        // the files lie with the own vault and do not go to other people yet
+        if (entries.orEmpty().any { it.id == entryId && it.shared != "" }) return done("A shared entry cannot have attached files yet.")
         val id = newId()
         val fileKey = Crypto.random(32)
         val blob = runCatching { synchronized(this) { sealFile(data, fileKey, id.toByteArray()) } }.getOrElse { fileKey.fill(0); return done(it.message) }
@@ -554,13 +568,16 @@ object Vault {
             file(context).delete()
             previous(context).delete()
             offer(context).delete()
+            // the shared groups and the people go with the vault that had their keys
+            File(context.filesDir, "shared").listFiles()?.filter { it.name.endsWith(".agneta") || it.name.endsWith(".new") }?.forEach { it.delete() }
+            context.getSharedPreferences("people", Context.MODE_PRIVATE).edit().clear().commit()
             prefs(context).edit().clear().commit()
             Store(context).forgetOwn()
         }
     }
 
     /** The entries with the key they were opened with. */
-    class Opened(val entries: List<Entry>, val trash: List<Entry>, val key: ByteArray, val revision: String, val made: List<Made>)
+    class Opened(val entries: List<Entry>, val trash: List<Entry>, val key: ByteArray, val revision: String, val made: List<Made>, val groups: List<Group> = emptyList())
 
     /** A copy of the key while the passwords are open, else null. */
     fun keyNow(): ByteArray? = key?.copyOf()
@@ -661,10 +678,21 @@ object Vault {
     fun change(context: Context, change: JSONObject, done: (String?) -> Unit) {
         val mine = key?.copyOf() ?: return done("The vault is locked.")
         val before = round
+        val id = change.optString("id")
+        // an entry of a shared group is changed in that group's file
+        val group = (entries.orEmpty() + trash).find { it.id == id }?.shared?.let { of -> groups.find { it.id == of } }
+        // emptying the trash empties that of the groups too
+        val everywhere = if (id == "" && change.optBoolean("purge")) groups else emptyList()
         thread(name = "change") {
             val result = runCatching {
                 synchronized(files) {
-                    val opened = writeChecked(context, sealChanged(sealedOrRaise(context), mine, change), mine)
+                    val opened = if (group != null) {
+                        changeGroup(group, change)
+                        readWithKey(sealedOrRaise(context), mine)
+                    } else {
+                        everywhere.forEach { runCatching { changeGroup(it, change) } }
+                        writeChecked(context, sealChanged(sealedOrRaise(context), mine, change), mine)
+                    }
                     ++reads to opened
                 }
             }
@@ -676,6 +704,140 @@ object Vault {
             }
         }
     }
+
+    // Shared groups. Each is a file of its own in "shared", which opens with
+    // the key the own vault keeps for it. Nothing of the own vault is in it but
+    // the entries that were moved there; vaultstore.pas says more.
+
+    private val GROUP_ID = Regex("[0-9a-f]{32}")
+
+    private fun groupFile(id: String): File {
+        if (!GROUP_ID.matches(id)) throw VaultException("Bad name of a shared group.")
+        val context = Talks.app ?: throw VaultException("Agneta is not ready yet.")
+        return File(File(context.filesDir, "shared").apply { mkdirs() }, "$id.agneta")
+    }
+
+    /** Only a file that opens with the group's key, and is that group's, takes the place of the one that is there. */
+    private fun writeGroup(group: Group, data: ByteArray) {
+        val read = synchronized(this) { read(open(data, hexBytes(group.key)), group.id) }
+        if (read.id != group.id || !read.isShared) throw VaultException("That is not the file of this shared group.")
+        replace(groupFile(group.id), data)
+    }
+
+    private fun changeGroup(group: Group, change: JSONObject) =
+        writeGroup(group, sealChanged(groupFile(group.id).readBytes(), hexBytes(group.key), change))
+
+    private fun twoFiles(both: ByteArray): Pair<ByteArray, ByteArray> {
+        val size = both.take(4).fold(0) { sum, b -> sum * 256 + (b.toInt() and 255) }
+        return both.copyOfRange(4, 4 + size) to both.copyOfRange(4 + size, both.size)
+    }
+
+    /** Runs work on a thread with the own file and its key, shows what it left, and tells done a text for the screen or null. */
+    private fun withOwn(context: Context, done: (String?) -> Unit, work: (ByteArray, ByteArray) -> Unit) {
+        val mine = key?.copyOf() ?: return done("The vault is locked.")
+        val before = round
+        thread(name = "shared") {
+            val result = runCatching {
+                synchronized(files) {
+                    work(sealedOrRaise(context), mine)
+                    ++reads to readWithKey(sealedOrRaise(context), mine)
+                }
+            }
+            main.post {
+                if (before == round) result.onSuccess { (read, opened) -> take(read, opened) }
+                if (result.isSuccess) Talks.tellAll("changed")
+                mine.fill(0)
+                done(result.exceptionOrNull()?.let { it.message ?: "That could not be saved." })
+            }
+        }
+    }
+
+    private val NOTHING = ByteArray(0)
+
+    /** A new group with nothing in it. On the main thread, as the ones below. */
+    fun newGroup(context: Context, name: String, done: (String?) -> Unit) = withOwn(context, done) { own, key ->
+        val (fresh, file) = twoFiles(synchronized(this) { shared(1, own, key, name.trim().toByteArray(), NOTHING, NOTHING) })
+        val before = readWithKeyOnly(own, key).groups.map { it.id }
+        val group = readWithKeyOnly(fresh, key).groups.first { it.id !in before }
+        // its file first: a key without a file can be made good, a file without its key not
+        writeGroup(group, file)
+        writeChecked(context, fresh, key.copyOf())
+    }
+
+    private fun readWithKeyOnly(data: ByteArray, key: ByteArray) = synchronized(this) { read(open(data, key)) }
+
+    /** Moves an entry of the own vault into a group, where the people of that group get it. */
+    fun share(context: Context, entry: Entry, group: Group, done: (String?) -> Unit) = withOwn(context, done) { own, key ->
+        val (fresh, file) = twoFiles(synchronized(this) { shared(4, own, key, entry.id.toByteArray(), groupFile(group.id).readBytes(), hexBytes(group.key)) })
+        // where it goes first: for a moment it is in both, never in neither
+        writeGroup(group, file)
+        writeChecked(context, fresh, key.copyOf())
+    }
+
+    /** Takes an entry out of its group and back into the own vault. The others lose it with their next sync. */
+    fun unshare(context: Context, entry: Entry, done: (String?) -> Unit) = withOwn(context, done) { own, key ->
+        val group = groups.find { it.id == entry.shared } ?: throw VaultException("The entry is not shared.")
+        val (file, fresh) = twoFiles(synchronized(this) { shared(4, groupFile(group.id).readBytes(), hexBytes(group.key), entry.id.toByteArray(), own, key) })
+        writeChecked(context, fresh, key.copyOf())
+        writeGroup(group, file)
+    }
+
+    /** Lets go of a group. Its entries are no longer on this phone; move those to keep out first. */
+    fun dropGroup(context: Context, group: Group, done: (String?) -> Unit) = withOwn(context, done) { own, key ->
+        writeChecked(context, synchronized(this) { shared(3, own, key, group.id.toByteArray(), NOTHING, NOTHING) }, key.copyOf())
+        groupFile(group.id).delete()
+    }
+
+    /** The file of a group as it is here, or null. On a thread of its own, as the two below. */
+    fun groupData(group: Group): ByteArray? = synchronized(files) { runCatching { groupFile(group.id).readBytes() }.getOrNull() }
+
+    /** id to when it was last changed, of everything in a group's file, the trash too. */
+    fun groupState(group: Group, data: ByteArray): Map<String, String> =
+        synchronized(this) { read(open(data, hexBytes(group.key)), group.id) }.entries.associate { it.id to it.modified + it.deleted }
+
+    /**
+     * Brings in what another person has in their copy of a group, and returns
+     * the file as it is here afterwards. Their file has to open with the
+     * group's key and be that group's; anything else is refused.
+     */
+    fun takeGroup(group: Group, theirs: ByteArray): ByteArray {
+        synchronized(files) {
+            val old = runCatching { groupFile(group.id).readBytes() }.getOrNull()
+            val data = if (old == null) theirs else {
+                val (how, merged) = mergedWith(old, hexBytes(group.key), theirs, emptyList())
+                if (how == Merge.Ours) return old
+                merged
+            }
+            writeGroup(group, data)
+            reread()
+            return data
+        }
+    }
+
+    /** Keeps the key of a group another person shares. False when this vault let go of that group before. */
+    fun acceptGroup(context: Context, id: String, name: String, groupKey: String): Boolean {
+        val mine = key?.copyOf() ?: return false
+        try {
+            synchronized(files) {
+                val text = JSONObject().put("id", id).put("name", name.take(60)).put("key", groupKey).toString().toByteArray()
+                val fresh = try {
+                    synchronized(this) { shared(2, sealedOrRaise(context), mine, text, NOTHING, NOTHING) }
+                } catch (_: VaultException) {
+                    return false
+                } finally {
+                    text.fill(0)
+                }
+                writeChecked(context, fresh, mine.copyOf()).key.fill(0)
+                reread()
+                return true
+            }
+        } finally {
+            mine.fill(0)
+        }
+    }
+
+    /** Shows what the files have now, if the vault is open. */
+    private fun reread() = main.post { Talks.app?.let { context -> refresh(context) { Talks.vaultArrived?.invoke() } } }
 
     @Synchronized
     private fun sealChanged(old: ByteArray, key: ByteArray, change: JSONObject): ByteArray {
@@ -689,10 +851,17 @@ object Vault {
 
     @Synchronized
     private fun readWithKey(data: ByteArray, key: ByteArray): Opened {
-        val (all, number, made) = read(open(data, key))
+        val own = read(open(data, key))
         val mark = Crypto.sha256(data).take(2).joinToString("") { "%02X".format(it) }
+        // the entries of the shared groups stand among the own ones; a group whose file is not here yet has none
+        // An ID stands for one entry here, and the own vault comes first: a
+        // group that brings an ID the own vault has does not get the changes
+        // meant for the own entry.
+        val all = (own.entries + own.groups.flatMap { group ->
+            runCatching { read(open(groupFile(group.id).readBytes(), hexBytes(group.key)), group.id).entries }.getOrDefault(emptyList())
+        }).distinctBy { it.id }.inOrder()
         val (trash, entries) = all.partition { it.deleted != "" }
-        return Opened(entries, trash.sortedByDescending { it.deleted }, key, "Revision $number · $mark", made)
+        return Opened(entries, trash.sortedByDescending { it.deleted }, key, "Revision ${own.number} · $mark", own.made, own.groups)
     }
 
     fun newId() = Crypto.random(16).joinToString("") { "%02x".format(it) }
@@ -783,8 +952,10 @@ object Vault {
     fun codeNow(secret: String): Triple<String, Int, Int>? =
         String(code(secret.toByteArray(), System.currentTimeMillis() / 1000)).split(' ').takeIf { it.size == 3 }?.let { Triple(it[0], it[1].toInt(), it[2].toInt()) }
 
-    /** The entries, the number of the revision, and what the generator made. */
-    private fun read(json: ByteArray): Triple<List<Entry>, Int, List<Made>> {
+    private class Read(val entries: List<Entry>, val number: Int, val made: List<Made>, val groups: List<Group>, val id: String, val isShared: Boolean)
+
+    /** What is in a file. shared is the ID of the group whose file it is. */
+    private fun read(json: ByteArray, shared: String = ""): Read {
         val all = try {
             JSONObject(String(json))
         } finally {
@@ -805,17 +976,21 @@ object Vault {
                 o.optString("created"), o.optString("modified"), o.optString("passwordset"),
                 icons[hostOf(o.optString("url"))] ?: "", o.optString("deleted"),
                 (CARD_FIELDS + PERSON_FIELDS).associateWith { o.optString(it) }.filterValues { it != "" },
-                o.optString("passkey")
+                o.optString("passkey"), shared
             )
-        }.inOrder()
-        return Triple(entries, all.optInt("revision"), all.objects("made").map { Made(it.optString("password"), it.optString("site"), it.optString("when")) })
+        }
+        // a shared group keeps no keys of other groups, whatever its file says
+        val groups = if (shared != "") emptyList() else all.objects("shared").map { Group(it.optString("id"), it.optString("name"), it.optString("key"), it.optBoolean("mine")) }
+            .filter { GROUP_ID.matches(it.id) }
+        return Read(entries, all.optInt("revision"), all.objects("made").map { Made(it.optString("password"), it.optString("site"), it.optString("when")) }, groups,
+            all.optString("vaultid"), all.optBoolean("sharedvault"))
     }
 
     /** Entries from before there were kinds are logins. One that is not known would lose what it has with the next change. */
     private fun kindOf(key: String) = if (key == "") Kind.Login else Kind.entries.find { it.key == key } ?: throw VaultException(NEWER)
 
     // VaultFormat in vaultstore.pas, and its words
-    private const val VAULT_FORMAT = 3
+    private const val VAULT_FORMAT = 4
     // as DeadBlobDays and MaxAttachmentSize in vaultstore.pas
     private const val DEAD_FILE_DAYS = 60
     private const val MOST_FILE_BYTES = 100 * 1024 * 1024
@@ -842,6 +1017,7 @@ object Vault {
         trash = it.trash
         revision = it.revision
         made = it.made
+        groups = it.groups
         key = it.key
         leftAt = 0
         onOpen.toList().forEach { it() }
@@ -854,6 +1030,7 @@ object Vault {
         entries = null
         trash = emptyList()
         made = emptyList()
+        groups = emptyList()
         key?.fill(0)
         key = null
         round++

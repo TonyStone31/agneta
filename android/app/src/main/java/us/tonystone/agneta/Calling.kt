@@ -26,7 +26,7 @@ private fun letter(message: ByteArray, wanted: Char): ByteArray {
 class Called(val id: ByteArray, val channelKey: ByteArray)
 
 /** One pairing, begun here. The steps have to be called in this order. */
-class CallPairing(private val wire: Wire, ownName: String) {
+class CallPairing @JvmOverloads constructor(private val wire: Wire, ownName: String, purpose: ByteArray = PAIRING, first: Char = 'P') {
     /** The name the other phone gave, for the screen. */
     val phone: String
     /** Six digits; the same on the other phone unless somebody sits in between. */
@@ -42,7 +42,7 @@ class CallPairing(private val wire: Wire, ownName: String) {
         val name = ownName.toByteArray().let { it.copyOf(minOf(it.size, 60)) }
         val own = Crypto.point(keys) + Crypto.random(Crypto.NONCE)
         // a promise of what R shows: neither side picks its key after it saw the other's
-        wire.send(byteArrayOf('P'.code.toByte(), 2) + Crypto.sha256(PAIRING, own, name) + name)
+        wire.send(byteArrayOf(first.code.toByte(), 2) + Crypto.sha256(purpose, own, name) + name)
         val answer = letter(wire.receive(2048), 'p')
         val part = Crypto.POINT + Crypto.NONCE + KEM_KEY
         if (answer.size < part) throw ProtocolError("unexpected")
@@ -51,7 +51,7 @@ class CallPairing(private val wire: Wire, ownName: String) {
         theirKey = theirs.copyOfRange(Crypto.POINT + Crypto.NONCE, part)
         curveSecret = Crypto.agree(keys, theirs.copyOf(Crypto.POINT))
         wire.send(byteArrayOf('R'.code.toByte()) + own)
-        transcript = Crypto.sha256(PAIRING, own, theirs, byteArrayOf(name.size.toByte()), name, theirName)
+        transcript = Crypto.sha256(purpose, own, theirs, byteArrayOf(name.size.toByte()), name, theirName)
         number = Crypto.number(transcript, 6)
         phone = String(theirName).filter { !it.isISOControl() && it !in "<>&" }.take(60).trim().ifBlank { "phone" }
     }
@@ -80,7 +80,7 @@ class CallPairing(private val wire: Wire, ownName: String) {
 class UnknownHere : java.io.IOException("not known there")
 
 /** The beginning of every talk after the pairing: a request only this phone can make, and keys for this talk alone. */
-private class CallLink(val wire: Wire, called: Called, kind: Char, version: Int, text: ByteArray) {
+internal class CallLink(val wire: Wire, called: Called, kind: Char, version: Int, text: ByteArray) {
     val transcript: ByteArray
     val fromPhone: ByteArray
     val fromCaller: ByteArray
