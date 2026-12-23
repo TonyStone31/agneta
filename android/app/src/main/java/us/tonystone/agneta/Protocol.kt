@@ -30,6 +30,8 @@ class Wire(input: InputStream, private val output: OutputStream) {
     private val input = DataInputStream(input)
 
     fun send(message: ByteArray) {
+        // two bytes say how long it is
+        if (message.size > 0xFFFF) throw ProtocolError("too long")
         output.write(byteArrayOf((message.size shr 8).toByte(), message.size.toByte()) + message)
         output.flush()
     }
@@ -135,6 +137,8 @@ private fun text(bytes: ByteArray) =
 /** One pairing. The steps have to be called in this order. */
 class Pairing(private val wire: Wire, first: ByteArray, phoneName: String) {
     val computer: String
+    /** Where the call came from: a Bluetooth address, for a phone that is called back later. */
+    var from = ""
     /** Six digits; the same on the computer unless somebody sits in between. */
     val number: String
     lateinit var channelKey: ByteArray

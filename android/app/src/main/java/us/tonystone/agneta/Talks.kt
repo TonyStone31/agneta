@@ -1,5 +1,6 @@
 package us.tonystone.agneta
 
+import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import java.util.concurrent.CompletableFuture
@@ -27,8 +28,19 @@ object Talks {
     /** Computers keep a line open; these tell them something. */
     val lines = ConcurrentHashMap<String, (String) -> Unit>()
 
-    /** But not the one with this mark. */
-    fun tellAll(news: String, except: String? = null) = lines.forEach { (mark, tell) -> if (mark != except) tell(news) }
+    /** Any context of the app, for what begins without a screen. */
+    @Volatile var app: Context? = null
+
+    /** But not the one with this mark. The phones that were connected from here hear of a change by a call. */
+    fun tellAll(news: String, except: String? = null) {
+        lines.forEach { (mark, tell) -> if (mark != except) tell(news) }
+        if (news == "changed") syncPhones()
+    }
+
+    fun syncPhones() {
+        val context = app ?: return
+        main.post { PhoneSync.kick(context) }
+    }
 
     /** The computers that keep a line open now, by mark, with their names. */
     val connected = ConcurrentHashMap<String, String>()

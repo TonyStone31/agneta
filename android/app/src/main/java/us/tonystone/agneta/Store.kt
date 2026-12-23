@@ -49,7 +49,11 @@ class Store(context: Context) {
     /** The first one from before there were several has no mark. */
     inner class Computer(mark: String) : Opener(mark) {
         /** The one it was given here, or the one the computer told. */
-        val name: String = prefs.getString(mark + "label", null) ?: prefs.getString(mark + NAME, "")!!
+        val name: String = prefs.getString(mark + "label", null) ?: prefs.getString(mark + NAME, null) ?: prefs.getString(mark + PHONE, "")!!
+        /** It is a phone that connected this one, not a computer. */
+        val isPhone: Boolean get() = prefs.getBoolean(mark + "caller", false)
+        /** Where a phone that is called is reached: its Bluetooth address. */
+        val address: String get() = prefs.getString(mark + "address", "")!!
         /** When it was last in touch, or 0. */
         val seen: Long get() = prefs.getLong(mark + "seen", 0L)
         /** Tells two of the same name apart. */
@@ -61,7 +65,36 @@ class Store(context: Context) {
     /** The finger for the vault here, which needs no computer. Null when it was not set up. */
     private val own: Opener? get() = if (prefs.contains(OWN + "secret")) Opener(OWN) else null
 
-    val isPaired: Boolean get() = prefs.all.keys.any { it.endsWith(NAME) }
+    /**
+     * The phones this one connected by calling them, which get the vault the
+     * way a phone gets it from a computer. They gave no secret, so they open
+     * nothing here.
+     */
+    val phones: List<Computer> get() = prefs.all.keys.filter { it.endsWith(PHONE) }.map { Computer(it.removeSuffix(PHONE)) }.sortedBy { it.name.lowercase() }
+
+    /** address is where it can be called back, or "". */
+    fun markPhone(id: ByteArray, address: String) {
+        val computer = find(id) ?: return
+        check(prefs.edit().putBoolean(computer.mark + "caller", true).putString(computer.mark + "address", address).commit())
+    }
+
+    /** The phones this one can call: those it connected, and those that connected it. */
+    val callable: List<Computer> get() = phones + computers.filter { it.isPhone && it.address != "" }
+
+    /** For the talks that bring the vault and its files, which a phone that was connected from here may begin too. */
+    fun findAny(id: ByteArray): Computer? = find(id) ?: phones.find { MessageDigest.isEqual(it.id, id) }
+
+    /** Everything that gets this vault: the computers, and the phones connected from here. */
+    val others: List<Computer> get() = computers + phones
+
+    /** A phone that is known by this ID is replaced. */
+    fun savePhone(name: String, id: ByteArray, channelKey: ByteArray, address: String) {
+        val mark = phones.find { MessageDigest.isEqual(it.id, id) }?.mark ?: (id.joinToString("") { "%02x".format(it) } + ".")
+        check(prefs.edit().putString(mark + PHONE, name).putString(mark + "id", text(id)).putString(mark + "channel", text(channelKey))
+            .putString(mark + "address", address).commit())
+    }
+
+    val isPaired: Boolean get() = prefs.all.keys.any { it.endsWith(NAME) || it.endsWith(PHONE) }
 
     fun find(id: ByteArray): Computer? = computers.find { MessageDigest.isEqual(it.id, id) }
 
@@ -120,7 +153,7 @@ class Store(context: Context) {
     fun forget(opener: Opener) {
         val edit = prefs.edit()
         // the ID of the own finger is used again, so that the next one takes its place in the vault
-        val names = if (opener.mark == OWN) listOf("nonce", "secret", "alias") else listOf(NAME, "id", "channel", "nonce", "secret", "alias", "label", "seen")
+        val names = if (opener.mark == OWN) listOf("nonce", "secret", "alias") else listOf(NAME, PHONE, "address", "caller", "id", "channel", "nonce", "secret", "alias", "label", "seen")
         for (name in names) edit.remove(opener.mark + name)
         edit.commit()
         dropKeys()
@@ -153,6 +186,7 @@ class Store(context: Context) {
 
     private companion object {
         const val NAME = "computer"
+        const val PHONE = "phone"
         const val OWN = "own."
         const val PROVIDER = "AndroidKeyStore"
         const val TRANSFORMATION = "AES/GCM/NoPadding"

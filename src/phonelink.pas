@@ -247,6 +247,9 @@ procedure Send(Stream: TStream; const Message: TBytes);
 var
   Packet: TBytes;
 begin
+  // two bytes say how long it is
+  if Length(Message) > High(word) then
+    raise EPhone.Create('There is too much to send to the phone at once.');
   Packet := Concat(TBytes.Create(Length(Message) shr 8, Length(Message) and 255), Message);
   Stream.WriteBuffer(Packet[0], Length(Packet));
 end;
@@ -414,7 +417,8 @@ begin
   Request := Concat(Request, Hmac(Phone.ChannelKey, Concat(BytesOf('ask'), Request)));
   Send(AStream, Request);
   try
-    Reply := Receive(AStream);
+    // the answer to F names every file the phone has, 16 bytes each
+    Reply := Receive(AStream, High(word));
   except
     on EStreamError do
       raise EPhone.Create('The phone ended the call. If it does that each time, its app is too old for this Agneta.');

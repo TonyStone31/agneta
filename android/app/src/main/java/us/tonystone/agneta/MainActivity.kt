@@ -137,8 +137,9 @@ class MainActivity : OpenActivity() {
         // by computer, with the names they have now
         val here = store.computers.filter { Talks.connected.containsKey(it.mark) }
         val (dot, computers) = when {
-            store.computers.isEmpty() -> null to ""
-            Talks.doing != "" -> DOT_BUSY to Talks.doing
+            Talks.doing != "" && store.others.isNotEmpty() -> DOT_BUSY to Talks.doing
+            // a phone that connected this one keeps no line open
+            store.computers.none { !it.isPhone } -> null to ""
             here.size == 1 -> DOT_HERE to "${here[0].name} is connected"
             here.size > 1 -> DOT_HERE to "${here.size} computers are connected"
             else -> DOT_AWAY to "No computer connected"
@@ -317,8 +318,9 @@ class MainActivity : OpenActivity() {
         fun showStatus() {
             val ago = DateUtils.getRelativeTimeSpanString(Vault.receivedAt(this), System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
             val vault = Vault.revision + " · " + when {
-                store.computers.isEmpty() -> if (Vault.isSaved(this)) "copy saved" else "only on this phone"
+                store.others.isEmpty() -> if (Vault.isSaved(this)) "copy saved" else "only on this phone"
                 !Vault.isChanged(this) -> "synced $ago"
+                store.computers.none { !it.isPhone } -> "not on the other phone yet"
                 store.computers.size > 1 -> "not on a computer yet"
                 else -> "not on the computer yet"
             }

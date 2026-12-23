@@ -846,6 +846,83 @@ uses
     end;
   end;
 
+  // For a phone that calls another one: what KemSecret is the other side of.
+  // The shared secret (32 bytes), then what goes to the phone that answers.
+  function KemSendTo(Env: PJNIEnv; This: jobject; AKey: jbyteArray): jbyteArray; cdecl;
+  var
+    Shared, Sealed: TBytes;
+  begin
+    Result := nil;
+    Shared := nil;
+    try
+      try
+        KemSend(FromJava(Env, AKey), Shared, Sealed);
+        Result := ToJava(Env, Concat(Shared, Sealed));
+      finally
+        Wipe(Shared);
+      end;
+    except
+      on E: Exception do
+        Fail(Env, E);
+    end;
+  end;
+
+  // The file with the changes of another copy of this vault in it, as
+  // TVault.TakeChanges merges them. Own are the IDs (16 bytes each) of the
+  // phones this one connected. One byte comes first: 0 when the copy had
+  // nothing new and the file is the one given, 1 for a new file, 2 when the
+  // copy has all of this one too and is returned as it came.
+  function Merged(Env: PJNIEnv; This: jobject; AFile, AKey, ATheirs, AnOwn: jbyteArray): jbyteArray; cdecl;
+  const
+    IDSize = 16;
+  var
+    Data, Theirs, Own: TBytes;
+    IDs: TOwnIDs;
+    Lock: TVaultLock;
+    Vault: TVault;
+    I: integer;
+    Same, IsChanged: boolean;
+  begin
+    Result := nil;
+    Lock := Default(TVaultLock);
+    Vault := TVault.Create('');
+    try
+      try
+        Data := FromJava(Env, AFile);
+        Theirs := FromJava(Env, ATheirs);
+        Own := FromJava(Env, AnOwn);
+        if Length(Own) mod IDSize <> 0 then
+          raise EVaultError.Create('The list of phones is damaged.');
+        IDs := nil;
+        SetLength(IDs, Length(Own) div IDSize);
+        for I := 0 to High(IDs) do
+          IDs[I] := Copy(Own, I * IDSize, IDSize);
+        Lock.DataKey := FromJava(Env, AKey);
+        Vault.Lock := Lock;
+        // raises when the key is not the one of this file
+        Vault.TakeSealed(Data, '');
+        IsChanged := Vault.TakeChanges(Theirs, IDs, Same);
+        // their file as it is, so that both end up with the same bytes
+        if Same then
+          Result := ToJava(Env, Concat(TBytes.Create(2), Theirs))
+        else if IsChanged then
+        begin
+          Inc(Vault.Revision);
+          Result := ToJava(Env, Concat(TBytes.Create(1), Vault.Sealed));
+        end
+        else
+          Result := ToJava(Env, Concat(TBytes.Create(0), Data));
+      finally
+        Vault.WipeKey;
+        Vault.Free;
+        Wipe(Lock.DataKey);
+      end;
+    except
+      on E: Exception do
+        Fail(Env, E);
+    end;
+  end;
+
 type
   // The security key held to the phone, reached through KeyCard.exchange in
   // Kotlin, which sends one APDU over NFC.
@@ -982,6 +1059,8 @@ exports
   Score Name 'Java_us_tonystone_agneta_Vault_score',
   KemKey Name 'Java_us_tonystone_agneta_Vault_kemPublic',
   KemSecret Name 'Java_us_tonystone_agneta_Vault_kemReceive',
+  KemSendTo Name 'Java_us_tonystone_agneta_Vault_kemSendTo',
+  Merged Name 'Java_us_tonystone_agneta_Vault_merged',
   NewPassword Name 'Java_us_tonystone_agneta_Vault_newPassword',
   KeyWithSecret Name 'Java_us_tonystone_agneta_Vault_keyWithSecret',
   KeyWithPassword Name 'Java_us_tonystone_agneta_Vault_keyWithPassword',

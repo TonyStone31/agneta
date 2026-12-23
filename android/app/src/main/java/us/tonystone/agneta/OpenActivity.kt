@@ -64,6 +64,7 @@ abstract class OpenActivity : Activity() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        Talks.app = applicationContext
         store = Store(this)
         Choices.load(this)
         // no pictures of it in the list of recent apps
@@ -85,6 +86,8 @@ abstract class OpenActivity : Activity() {
         // the copy of a file another app read is not needed after that
         CopyProvider.dropOpened(this)
         Vault.cameBack()
+        // what another phone changed since comes in
+        Talks.syncPhones()
         if (!Vault.exists(this)) return noVault()
         Talks.vaultArrived = arrived
         asked = false

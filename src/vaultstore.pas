@@ -129,6 +129,19 @@ type
 
   TVaultEntries = specialize TFPGObjectList<TVaultEntry>;
 
+  // A group of entries that is shared with other people. It is a vault file of
+  // its own with its own key, and the own vault keeps that key, so whoever
+  // opens the own vault has the shared ones too. Nothing of the own vault is
+  // in the shared file: only the entries that were moved there.
+  TSharedGroup = record
+    ID: string;      // 32 hex digits, the VaultID of its file
+    Name: string;
+    Key: TBytes;     // opens its file
+    Mine: boolean;   // made here; only its maker adds and removes people
+    When: string;    // since when the own vault has it
+  end;
+  TSharedGroups = array of TSharedGroup;
+
   { TVault }
 
   TVault = class
@@ -137,6 +150,9 @@ type
     FFileName: string;
     FLock: TVaultLock;
     FTombstones, FDeadBlobs: TMarks;
+    FShared: TSharedGroups;
+    FSharedGone: TMarks;   // groups that were taken out, so an older copy does not bring them back
+    FIsShared: boolean;    // this is the file of a shared group, not somebody's own vault
     FIsOldFormat: boolean;
     FLookups, FIcons: TStringList;
     FSeen: string;   // SHA-256 of the file as this vault last read or wrote it
@@ -219,6 +235,24 @@ type
     procedure Purge(Entry: TVaultEntry);
     // An entry with this ID was here and is gone for good.
     function HasTombstone(const ID: string): boolean;
+
+    // The shared groups this vault has the keys of.
+    property Shared: TSharedGroups read FShared;
+    // This vault is the file of a shared group. It is merged only with copies
+    // of itself, and keeps no keys of other groups.
+    property IsShared: boolean read FIsShared;
+    // -1 when it has none with this ID.
+    function SharedIndex(const ID: string): integer;
+    // Keeps the key of a group, one made here or one somebody gave.
+    procedure AddShared(const Group: TSharedGroup);
+    // Lets go of a group for good, on every device with this vault.
+    procedure DropShared(const ID: string);
+    // Opens the file of a shared group, which has no password: Key is all there is.
+    procedure LoadShared(const Key: TBytes);
+    // Moves an entry into another vault, a shared group or back out of one.
+    // There it is as it was, with its earlier values and its files; here it is
+    // gone for good, on every device with this vault. Not from the trash.
+    procedure MoveTo(Entry: TVaultEntry; Target: TVault);
     // Whole days until a deleted entry goes by itself.
     function DaysLeft(Entry: TVaultEntry): integer;
     function LiveCount: integer;
@@ -279,6 +313,9 @@ const
   DeletedPart = 'deleted';
   ProgramsPart = 'programs';
 
+// A new, empty vault for a shared group, sealed, and what the own vault keeps
+// of it. No password opens the file: only the key in Group does.
+function NewSharedVault(const Name: string; out Group: TSharedGroup): TBytes;
 function UtcStamp: string;
 function StampToUtc(const Stamp: string): TDateTime;
 
@@ -289,11 +326,13 @@ uses
   {$IFNDEF ANDROID}, LastPassImport{$ENDIF};
 
 const
-  // 2 has cards and people, 3 passkeys. A vault is written with the lowest
-  // number it needs. An Agneta that does not know them refuses the file, where
-  // it would otherwise read cards as logins and save them without their
-  // numbers, or save logins without their passkeys.
-  VaultFormat = 3;
+  // 2 has cards and people, 3 passkeys, 4 the keys of shared groups. A vault
+  // is written with the lowest number it needs. An Agneta that does not know
+  // them refuses the file, where it would otherwise read cards as logins and
+  // save them without their numbers, or save logins without their passkeys,
+  // or a vault without the keys to what is shared.
+  VaultFormat = 4;
+  PasskeyFormat = 3;
   CardFormat = 2;
   FirstFormat = 1;
   StampFormat = 'yyyy-mm-dd"T"hh":"nn":"ss"."zzz"Z"';
@@ -619,6 +658,8 @@ var
   A: TAttachment;
   New: TMadePassword;
   Q: TQuietSite;
+  G: TSharedGroup;
+  M: TMark;
 
   function Marks(const A: array of TMark): TJSONArray;
   var
@@ -643,9 +684,11 @@ var
     Entry: TVaultEntry;
   begin
     Result := FirstFormat;
+    if FIsShared or (Length(FShared) + Length(FSharedGone) > 0) then
+      Exit(VaultFormat);
     for Entry in FEntries do
       if Entry[efPasskey] <> '' then
-        Exit(VaultFormat)
+        Exit(PasskeyFormat)
       else if Entry.Kind in [ekCard, ekPerson] then
         Result := CardFormat;
   end;
@@ -716,6 +759,16 @@ begin
     Put(Root, 'nosave', Sub);
     Put(Root, 'icons', Texts(FIcons.ToStringArray));
     Put(Root, 'lookups', Texts(FLookups.ToStringArray));
+    Sub := TJSONArray.Create;
+    for G in FShared do
+      Sub.Add(TJSONObject.Create(['id', G.ID, 'name', G.Name, 'key', BytesToHex(G.Key), 'mine', G.Mine, 'when', G.When]));
+    Put(Root, 'shared', Sub);
+    Sub := TJSONArray.Create;
+    for M in FSharedGone do
+      Sub.Add(TJSONObject.Create(['id', M.ID, 'when', M.When]));
+    Put(Root, 'sharedgone', Sub);
+    if FIsShared then
+      Root.Add('sharedvault', True);
     Result := Root.AsJSON;
   finally
     Root.Free;
@@ -780,6 +833,18 @@ begin
     FVaultID := Root.Get('vaultid', '');
     FTombstones := Marks(Root, 'tombstones');
     FDeadBlobs := Marks(Root, 'deadblobs');
+    FSharedGone := Marks(Root, 'sharedgone');
+    FIsShared := Root.Get('sharedvault', False);
+    Sub := ArrayOf(Root, 'shared');
+    SetLength(FShared, Sub.Count);
+    for I := 0 to Sub.Count - 1 do
+    begin
+      FShared[I].ID := Sub.Objects[I].Strings['id'];
+      FShared[I].Name := Sub.Objects[I].Get('name', '');
+      FShared[I].Key := HexToBytes(Sub.Objects[I].Strings['key']);
+      FShared[I].Mine := Sub.Objects[I].Get('mine', False);
+      FShared[I].When := Sub.Objects[I].Get('when', '');
+    end;
     FLookups.AddStrings(Texts(Root, 'lookups'));
     Sub := ArrayOf(Root, 'made');
     SetLength(Made, Sub.Count);
@@ -886,6 +951,9 @@ begin
   Fresh.FEntries := KeepEntries;
   FTombstones := Fresh.FTombstones;
   FDeadBlobs := Fresh.FDeadBlobs;
+  FShared := Fresh.FShared;
+  FSharedGone := Fresh.FSharedGone;
+  FIsShared := Fresh.FIsShared;
   FLookups.Assign(Fresh.FLookups);
   Made := Fresh.Made;
   FQuiet := Fresh.FQuiet;
@@ -1044,6 +1112,88 @@ begin
   Result := MarkOf(ID, FTombstones) >= 0;
 end;
 
+function TVault.SharedIndex(const ID: string): integer;
+begin
+  Result := High(FShared);
+  while (Result >= 0) and (FShared[Result].ID <> ID) do
+    Dec(Result);
+end;
+
+procedure TVault.AddShared(const Group: TSharedGroup);
+var
+  G: TSharedGroup;
+begin
+  if (Length(Group.ID) <> 32) or (Length(Group.Key) <> 32) then
+    raise EVaultError.Create('That is not a shared group.');
+  if FIsShared then
+    raise EVaultError.Create('A shared group keeps no keys of other groups.');
+  if SharedIndex(Group.ID) >= 0 then
+    raise EVaultError.Create('This vault has that shared group already.');
+  // one that was let go of does not come back
+  if MarkOf(Group.ID, FSharedGone) >= 0 then
+    raise EVaultError.Create('That shared group was removed from this vault. Its owner has to share it anew.');
+  G := Group;
+  G.Key := Copy(Group.Key, 0, Length(Group.Key));
+  G.When := UtcStamp;
+  Insert(G, FShared, Length(FShared));
+end;
+
+procedure TVault.DropShared(const ID: string);
+var
+  I: integer;
+  M: TMark;
+begin
+  I := SharedIndex(ID);
+  if I < 0 then
+    Exit;
+  FillChar(FShared[I].Key[0], Length(FShared[I].Key), 0);
+  Delete(FShared, I, 1);
+  M.ID := ID;
+  M.When := UtcStamp;
+  Insert(M, FSharedGone, Length(FSharedGone));
+end;
+
+procedure TVault.LoadShared(const Key: TBytes);
+var
+  Data: TBytes;
+  ALock: TVaultLock;
+begin
+  Data := ReadFileBytes(FFileName);
+  ALock := ReadLock(Data);
+  ALock.DataKey := Copy(Key, 0, Length(Key));
+  LoadSealed(Data, ALock);
+end;
+
+procedure TVault.MoveTo(Entry: TVaultEntry; Target: TVault);
+var
+  Moved: TVaultEntry;
+  M: TMark;
+  I: integer;
+begin
+  if FEntries.IndexOf(Entry) < 0 then
+    raise EVaultError.Create('The entry is not in this vault.');
+  if (Target = Self) or (Target.FVaultID = FVaultID) then
+    raise EVaultError.Create('The entry is there already.');
+  if Entry.Deleted <> '' then
+    raise EVaultError.Create('Take the entry out of the trash first.');
+  if Target.Find(Entry.ID) <> nil then
+    raise EVaultError.Create('The entry is there already.');
+  Moved := TVaultEntry.Create;
+  Moved.CopyFrom(Entry);
+  // newer than any mark it left there before
+  Moved.Touch('');
+  I := MarkOf(Moved.ID, Target.FTombstones);
+  if I >= 0 then
+    Delete(Target.FTombstones, I, 1);
+  Target.Add(Moved);
+  // gone here as if it had been deleted for good, but its files stay: the
+  // entry still names them where it is now
+  M.ID := Entry.ID;
+  M.When := Moved.Modified;
+  Insert(M, FTombstones, Length(FTombstones));
+  FEntries.Remove(Entry);
+end;
+
 function TVault.DaysLeft(Entry: TVaultEntry): integer;
 begin
   Result := Max(0, Trunc(StampToUtc(Entry.Deleted) + TrashDays - LocalTimeToUniversal(Now)));
@@ -1144,6 +1294,28 @@ end;
 function TVault.Sealed: TBytes;
 begin
   Result := SealVault(BytesOf(ToJson), FLock);
+end;
+
+function NewSharedVault(const Name: string; out Group: TSharedGroup): TBytes;
+var
+  V: TVault;
+begin
+  Group := Default(TSharedGroup);
+  V := TVault.Create('');
+  try
+    // the format wants a password part: this one is random, and nobody keeps it
+    V.Password := BytesToHex(RandomBytes(32));
+    V.FIsShared := True;
+    V.Revision := 1;
+    Group.ID := V.VaultID;
+    Group.Name := Name;
+    Group.Key := Copy(V.Lock.DataKey, 0, Length(V.Lock.DataKey));
+    Group.Mine := True;
+    Result := V.Sealed;
+  finally
+    V.WipeKey;
+    V.Free;
+  end;
 end;
 
 procedure TVault.TakeSealed(const Data: TBytes; ASeen: string);
@@ -1250,6 +1422,7 @@ function TVault.TakeEntries(Theirs: TVault): boolean;
 var
   Before: string;
   M: TMark;
+  G: TSharedGroup;
   Entry, Mine: TVaultEntry;
   A: TAttachment;
   I: integer;
@@ -1272,6 +1445,16 @@ begin
       Purge(Mine);
     end;
   end;
+  // a group that was let go of anywhere is gone here too
+  for M in Theirs.FSharedGone do
+    if MarkOf(M.ID, FSharedGone) < 0 then
+      Insert(M, FSharedGone, Length(FSharedGone));
+  for G in Theirs.FShared do
+    if SharedIndex(G.ID) < 0 then
+      Insert(G, FShared, Length(FShared));
+  for I := High(FShared) downto 0 do
+    if MarkOf(FShared[I].ID, FSharedGone) >= 0 then
+      Delete(FShared, I, 1);
   for Entry in Theirs.FEntries do
   begin
     Mine := Find(Entry.ID);
@@ -1412,13 +1595,18 @@ var
   ALock: TVaultLock;
 begin
   ALock := ReadLock(Data);
-  if APassword = '' then
+  // a shared group has one key and no password that anybody knows
+  if (APassword = '') or FIsShared then
     ALock.DataKey := FLock.DataKey
   else
     UnlockWithPassword(ALock, APassword);
   Theirs := TVault.Create(FFileName);
   try
     Theirs.FromJson(BytesToText(OpenVault(Data, ALock)));
+    // The own vault and a shared group never run into each other, whatever
+    // file a sync brings: a shared one takes only a copy of itself.
+    if (FIsShared or Theirs.FIsShared) and ((FIsShared <> Theirs.FIsShared) or (FVaultID = '') or (FVaultID <> Theirs.FVaultID)) then
+      raise EOtherVault.Create('That is another vault, not a copy of this one, so nothing was merged.');
     if (FVaultID <> '') and (Theirs.FVaultID <> '') and (FVaultID <> Theirs.FVaultID) then
       raise EOtherVault.Create('That is another vault, not a copy of this one, so nothing was merged.');
     Result := TakeEntries(Theirs);

@@ -62,6 +62,7 @@ class MasterActivity : Activity() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        Talks.app = applicationContext
         if (!BuildConfig.DEBUG) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         window.setHideOverlayWindows(true)
         // the words are written by hand, and the screen would go off meanwhile

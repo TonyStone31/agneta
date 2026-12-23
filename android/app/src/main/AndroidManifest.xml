@@ -4,6 +4,8 @@
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <!-- to be found by a computer that gets the phone as a keyboard -->
     <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
+    <!-- to find another phone with Agneta, which is then not paired in Android's settings -->
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />

@@ -3,6 +3,7 @@ package us.tonystone.agneta
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothManager
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -29,11 +30,15 @@ class SetupActivity : Activity() {
     private var talk: CompletableFuture<Boolean>? = null
     /** The page about connecting the first computer is open. */
     private var connecting = false
+    /** What is connected is another phone that has the vault, not a computer. */
+    private var fromPhone = false
+    private var phoneConnect: PhoneConnect? = null
     private var dialog: AlertDialog? = null
     private val copies by lazy { CopySaver(this) { showStart("") } }
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        Talks.app = applicationContext
         screen = Screen(this)
         store = Store(this)
         Choices.load(this)
@@ -48,7 +53,8 @@ class SetupActivity : Activity() {
         Talks.vaultArrived = arrived
         if (!waiting) showStart("")
         // the list says which computers are connected now
-        Talks.statusChanged = { if (!waiting && !isFinishing) showStart("") }
+        // what was just said stays while the sync it began goes on
+        Talks.statusChanged = { if (!waiting && !isFinishing) showStart(said) }
     }
 
     override fun onStop() {
@@ -74,6 +80,10 @@ class SetupActivity : Activity() {
 
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(code: Int, result: Int, data: Intent?) {
+        if (code == VISIBLE) {
+            if (result == RESULT_CANCELED && waiting) showStart("The other phone cannot find this one unless it is visible. Try again and allow it.")
+            return
+        }
         if (!copies.answered(code, result, data) && code == OPEN_COPY) data?.data?.takeIf { result == RESULT_OK }?.let(::bringCopy)
     }
 
@@ -82,7 +92,11 @@ class SetupActivity : Activity() {
         dialog = question.show()
     }
 
+    /** The words over the settings now. */
+    private var said = ""
+
     private fun showStart(problem: String) {
+        said = problem
         stopPairing()
         screen.clear()
         val computers = store.computers
@@ -101,7 +115,8 @@ class SetupActivity : Activity() {
         if (problem != "") screen.text(problem)
         screen.text("Agneta keeps your passwords in one locked file, the vault. This phone has none yet. How do you want to start?")
         screen.button("Make a new vault...") { MasterActivity.start(this, MasterActivity.Task.Make) }
-        screen.button("Connect a computer that has one...") { connecting = true; showStart("") }
+        screen.button("Connect a computer that has one...") { connecting = true; fromPhone = false; showStart("") }
+        screen.button("Connect a phone that has one...") { connecting = true; fromPhone = true; showStart("") }
         screen.button("Bring my vault from a saved copy...") { chooseCopy() }
         screen.text("The phone does not need a computer. One can be connected later, and then both have the same passwords and the phone unlocks the computer too.")
     }
@@ -133,12 +148,14 @@ class SetupActivity : Activity() {
     }
 
     private fun showConnecting(problem: String) {
-        screen.title("Connect a computer")
-        if (Vault.exists(this)) screen.text("A computer with Agneta gets the passwords of this phone, and both stay the same from then on. If it has a vault of its own already, the two are not merged: take one that has none yet.")
+        screen.title(if (fromPhone) "Connect a phone" else "Connect a computer")
+        if (fromPhone) screen.text("Another phone with Agneta sends your passwords to this one, and the two stay the same from then on. This phone opens them with your fingerprint or face.")
+        else if (Vault.exists(this)) screen.text("A computer with Agneta gets the passwords of this phone, and both stay the same from then on. If it has a vault of its own already, the two are not merged: take one that has none yet.")
         else screen.text("It sends your passwords to this phone, and the phone unlocks it with your fingerprint or face. The phone can also do that alone, without the passwords.")
         val fingers = getSystemService(BiometricManager::class.java).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG)
         if (fingers == BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE || fingers == BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE) {
-            screen.text("This phone has no fingerprint reader or face unlock that Android rates as strong, so it cannot be connected with a computer. It can still type logins on a computer as a keyboard.")
+            screen.text(if (fromPhone) "This phone has no fingerprint reader or face unlock that Android rates as strong, so it cannot be connected with another phone. Bring your vault from a saved copy instead."
+                else "This phone has no fingerprint reader or face unlock that Android rates as strong, so it cannot be connected with a computer. It can still type logins on a computer as a keyboard.")
             screen.button("Back") { onBackPressed() }
             return
         }
@@ -150,10 +167,11 @@ class SetupActivity : Activity() {
             screen.button("Back") { onBackPressed() }
             return
         }
-        screen.text("The phone and the computer have to know each other over Bluetooth, the way a headset does. If they do not yet, connect them in the Bluetooth settings first.")
+        screen.text(if (fromPhone) "The phones find each other over Bluetooth. They are not paired in Android's settings, so neither gets anything of the other but Agneta's vault. This phone asks to be visible for two minutes; allow that."
+            else "The phone and the computer have to know each other over Bluetooth, the way a headset does. If they do not yet, connect them in the Bluetooth settings first.")
         if (problem != "") screen.text(problem)
-        screen.button("Bluetooth settings") { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
-        screen.button("Connect a computer with Agneta...") { askPermissions() }
+        if (!fromPhone) screen.button("Bluetooth settings") { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
+        screen.button(if (fromPhone) "Wait for the other phone..." else "Connect a computer with Agneta...") { askPermissions() }
         screen.button("Back") { onBackPressed() }
     }
 
@@ -171,12 +189,14 @@ class SetupActivity : Activity() {
         }
         showVaultPart(page)
         page.section("Computers")
-        showComputers(page, computers)
+        showComputers(page, computers.filter { !it.isPhone })
         page.row("Connect a computer with Agneta", if (computers.isEmpty()) "It gets your passwords from this phone, and the phone unlocks it" else "Pair another one, or a new one that takes your passwords from this phone",
             SettingsPage.Look.Action, R.drawable.ui_add) {
+            fromPhone = false
             if (computers.isEmpty()) { connecting = true; showStart("") } else askPermissions()
         }
-        if (computers.isNotEmpty()) page.footnote("When Agneta is locked on one of them, this phone opens it with your fingerprint or face. To only type on a computer, use \"Type on a computer as a keyboard...\" in the menu over your passwords.")
+        if (computers.any { !it.isPhone }) page.footnote("When Agneta is locked on one of them, this phone opens it with your fingerprint or face. To only type on a computer, use \"Type on a computer as a keyboard...\" in the menu over your passwords.")
+        showPhones(page, computers.filter { it.isPhone })
         page.section("App")
         if (BuildConfig.PLAY) page.row("Version ${BuildConfig.VERSION_NAME}", "Google Play keeps it up to date. The app never goes on the Internet.", icon = R.drawable.ic_update)
         else page.row("Check for updates", "Version ${BuildConfig.VERSION_NAME}. ${if (computers.isEmpty()) "The app never goes on the Internet." else "Asks your computer, as the phone never goes on the Internet."}", icon = R.drawable.ic_update) {
@@ -306,18 +326,78 @@ class SetupActivity : Activity() {
                     else if (Vault.isNewsFor(this, computer)) "your latest changes are not there yet" else "up to date"
             val menu: (View) -> Unit = { anchor ->
                 PopupMenu(this, anchor).run {
+                    if (computer.isPhone && computer.address != "") menu.add("Sync now").setOnMenuItemClickListener { PhoneSync.kick(this@SetupActivity, true); true }
                     menu.add("Rename...").setOnMenuItemClickListener { askName(computer); true }
                     menu.add("Forget...").setOnMenuItemClickListener { confirmForget(computer); true }
                     show()
                 }
             }
-            page.row(computer.name + if (twin) " (${computer.tag})" else "", parts.joinToString(", "), icon = R.drawable.ic_computer, dot = connected, more = menu, click = menu)
+            page.row(computer.name + if (twin) " (${computer.tag})" else "", parts.joinToString(", "), icon = if (computer.isPhone) R.drawable.ic_phone_on else R.drawable.ic_computer, dot = connected, more = menu, click = menu)
         }
     }
 
+    /** For somebody with more than one phone: the ones this phone keeps up to date, and the ones that do that for it. */
+    private fun showPhones(page: SettingsPage, callers: List<Store.Computer>) {
+        val phones = store.phones
+        val hasVault = Vault.isWanted(this) && Vault.exists(this)
+        page.section("Other phones")
+        val now = System.currentTimeMillis()
+        for (phone in phones) {
+            val note = PhoneSync.notes[phone.mark] ?: ""
+            val synced = PhoneSync.syncedAt[phone.mark]
+            val menu: (View) -> Unit = { anchor ->
+                PopupMenu(this, anchor).run {
+                    menu.add("Sync now").setOnMenuItemClickListener { PhoneSync.kick(this@SetupActivity, true); true }
+                    menu.add("Rename...").setOnMenuItemClickListener { askName(phone); true }
+                    menu.add("Forget...").setOnMenuItemClickListener { confirmForgetPhone(phone); true }
+                    show()
+                }
+            }
+            page.row(phone.name, if (note != "") note else if (synced != null) "Has the same passwords, synced " + DateUtils.getRelativeTimeSpanString(synced, now, DateUtils.MINUTE_IN_MILLIS)
+                else if (Vault.lastAt(this, phone) != null && !Vault.isNewsFor(this, phone)) "Has the same passwords" else "Your latest changes are not there yet",
+                icon = R.drawable.ic_phone_on, dot = note == "" && !Vault.isNewsFor(this, phone), more = menu, click = menu)
+        }
+        showComputers(page, callers)
+        if (hasVault) page.row("Connect another phone", "A phone of your own. It gets all your passwords from this one, and the two stay the same", SettingsPage.Look.Action, R.drawable.ui_add) { connectPhone() }
+        page.row("Let another phone connect this one", "For a phone of yours that has Agneta and your passwords already", SettingsPage.Look.Action, R.drawable.ui_add) {
+            fromPhone = true
+            askPermissions()
+        }
+        page.footnote("For somebody with more than one phone. They sync over Bluetooth when Agneta is opened on one of them and the other is near. A connected phone has everything in the vault, the trash too, so connect only phones of your own.")
+    }
+
+    private fun connectPhone() {
+        val missing = listOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN).filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        if (missing.isNotEmpty()) {
+            // asked once; a no ends it with words
+            if (askedForPhone) return showStart("Without the permission for nearby devices the phones cannot find each other.")
+            askedForPhone = true
+            wantsPhone = true
+            return requestPermissions(missing.toTypedArray(), 1)
+        }
+        askedForPhone = false
+        stopPairing()
+        waiting = true
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        screen.clear()
+        setContentView(screen.view)
+        phoneConnect = PhoneConnect(this, screen, store) { words -> phoneConnect = null; showStart(words) }.also { it.start() }
+    }
+
+    private fun confirmForgetPhone(phone: Store.Computer) = ask(AlertDialog.Builder(this).setTitle("Forget ${phone.name}?")
+        .setMessage("This phone no longer brings it your changes. It keeps the passwords it has, and still opens them.")
+        .setPositiveButton("Forget") { _, _ ->
+            store.forget(phone)
+            Vault.forgetCame(this, phone)
+            if (!store.isPaired) ListenService.stop(this)
+            PhoneSync.notes.remove(phone.mark)
+            showStart("")
+        }
+        .setNegativeButton("Cancel", null))
+
     private fun askName(computer: Store.Computer) {
         val edit = EditText(this).apply { setText(computer.name); setSingleLine(); selectAll() }
-        AlertDialog.Builder(this).setTitle("Name of this computer").setView(edit)
+        AlertDialog.Builder(this).setTitle(if (computer.isPhone || computer.address != "") "Name of this phone" else "Name of this computer").setView(edit)
             .setMessage("Only this phone uses it.")
             .setPositiveButton("Rename") { _, _ -> store.rename(computer, edit.text.toString()); showStart("") }
             .setNegativeButton("Cancel", null).show()
@@ -343,10 +423,9 @@ class SetupActivity : Activity() {
                 if (losesFinger && isLast) "\n\nOn this phone your fingerprint or face can be turned on again in these settings afterwards, with the master password." else "")
             .setPositiveButton("Forget") { _, _ ->
                 store.forget(computer)
-                if (isLast) {
-                    if (!hasVault) Vault.remove(this)
-                    ListenService.stop(this)
-                }
+                if (isLast && !hasVault) Vault.remove(this)
+                // a phone that was connected from here still calls
+                if (!store.isPaired) ListenService.stop(this)
                 showStart("")
             }
             .setNegativeButton("Cancel", null))
@@ -360,10 +439,18 @@ class SetupActivity : Activity() {
         if (missing.isEmpty()) waitForComputer() else requestPermissions(missing.toTypedArray(), 1)
     }
 
+    /** The permission was asked for to call another phone. */
+    private var wantsPhone = false
+    private var askedForPhone = false
+
     override fun onRequestPermissionsResult(code: Int, permissions: Array<String>, results: IntArray) {
         if (permissions.isEmpty()) return
-        if (checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED) waitForComputer()
-        else showStart("Without the permission for nearby devices the computer cannot reach the phone.")
+        val forPhone = wantsPhone
+        wantsPhone = false
+        if (forPhone) connectPhone()
+        else if (checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED)
+            showStart(if (fromPhone) "Without the permission for nearby devices the phones cannot reach each other." else "Without the permission for nearby devices the computer cannot reach the phone.")
+        else waitForComputer()
     }
 
     private fun waitForComputer() {
@@ -373,13 +460,17 @@ class SetupActivity : Activity() {
             return
         }
         ListenService.start(this)
+        // the other phone finds this one by looking, as the two are not paired in Android
+        if (fromPhone && bluetooth?.isEnabled == true)
+            runCatching { startActivityForResult(Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE).putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, 120), VISIBLE) }
         waiting = true
         connecting = false
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         screen.clear()
         setContentView(screen.view)
-        screen.title("Waiting for the computer")
-        screen.text("In Agneta on the computer choose Phone in the menu and click \"Connect a phone...\". On a new one, choose \"Copy my vault from my phone...\".")
+        screen.title(if (fromPhone) "Waiting for the other phone" else "Waiting for the computer")
+        screen.text(if (fromPhone) "On the phone that has your passwords, open Agneta's settings and choose \"Connect another phone\". Keep the two phones close to each other."
+            else "In Agneta on the computer choose Phone in the menu and click \"Connect a phone...\". On a new one, choose \"Copy my vault from my phone...\".")
         screen.button("Cancel") { showStart("") }
         Talks.pairingDisturbed = { if (waiting) showStart("The connection broke off too often, so the pairing was stopped. Try again, preferably somewhere else.") }
         Talks.pairingScreen = { pairing -> Steps(pairing) }
@@ -387,6 +478,8 @@ class SetupActivity : Activity() {
 
     private fun stopPairing() {
         waiting = false
+        phoneConnect?.stop()
+        phoneConnect = null
         Talks.pairingScreen = null
         Talks.pairingDisturbed = null
         talk?.complete(false)
@@ -420,7 +513,7 @@ class SetupActivity : Activity() {
 
         private fun showWaiting() {
             screen.clear()
-            screen.title("Now confirm it on the computer")
+            screen.title(if (fromPhone) "Now confirm it on the other phone" else "Now confirm it on the computer")
         }
 
         /** What the computer gave, for letting it open the passwords afterwards. */
@@ -428,12 +521,15 @@ class SetupActivity : Activity() {
 
         /** The question comes first, so nothing stands between the finger and the answer to the computer. */
         override fun store(id: ByteArray, secret: ByteArray): Boolean {
-            if (!Vault.isWanted(this@SetupActivity)) Vault.setWanted(this@SetupActivity, ask(::askForVault))
+            // another phone is connected for the passwords, and for nothing else
+            if (!Vault.isWanted(this@SetupActivity)) Vault.setWanted(this@SetupActivity, fromPhone || ask(::askForVault))
             return ask { answer ->
                 val (alias, fresh) = store.cipherToStore()
-                askFinger(this@SetupActivity, "Unlock ${pairing.computer} with this phone", "", "The key is kept in the phone and needs your fingerprint or face every time.", fresh, stop) { cipher, _ ->
+                askFinger(this@SetupActivity, if (fromPhone) "Open your passwords on this phone" else "Unlock ${pairing.computer} with this phone", "",
+                    "The key is kept in the phone and needs your fingerprint or face every time.", fresh, stop) { cipher, _ ->
                     if (cipher != null) {
                         store.save(pairing.computer, id, pairing.channelKey, secret, alias, cipher)
+                        if (fromPhone) store.markPhone(id, pairing.from)
                         given = id.copyOf() to secret.copyOf()
                     }
                     secret.fill(0)
@@ -453,10 +549,12 @@ class SetupActivity : Activity() {
         override fun finished(problem: String?) = runOnUiThread {
             stop.cancel()
             if (!waiting) return@runOnUiThread
-            showStart(problem ?: "Done. Try it: lock Agneta and unlock it with the phone.")
+            val wasPhone = fromPhone
+            showStart(problem ?: if (wasPhone) "Done. Your passwords come over in a moment, and open with your fingerprint or face." else "Done. Try it: lock Agneta and unlock it with the phone.")
             val (id, secret) = given ?: return@runOnUiThread
             given = null
-            if (problem == null && Vault.isWanted(this@SetupActivity) && Vault.exists(this@SetupActivity) &&
+            // a phone that calls has the vault itself, and made its way in there
+            if (!wasPhone && problem == null && Vault.isWanted(this@SetupActivity) && Vault.exists(this@SetupActivity) &&
                 !store.isIn(Vault.sealed(this@SetupActivity), id)
             ) letIn(pairing.computer, id, secret) else secret.fill(0)
         }
@@ -515,6 +613,7 @@ class SetupActivity : Activity() {
 
     private companion object {
         const val OPEN_COPY = 43
+        const val VISIBLE = 44
         // as much as a computer takes from a phone
         const val MOST_BYTES = 64 * 1024 * 1024
     }

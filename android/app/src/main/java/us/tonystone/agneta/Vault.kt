@@ -130,6 +130,8 @@ object Vault {
     private external fun score(page: ByteArray, saved: ByteArray): Int
     private external fun kemPublic(seed: ByteArray): ByteArray
     private external fun kemReceive(seed: ByteArray, sealed: ByteArray): ByteArray
+    private external fun kemSendTo(key: ByteArray): ByteArray
+    private external fun merged(file: ByteArray, key: ByteArray, theirs: ByteArray, own: ByteArray): ByteArray
     private external fun passkeyNew(site: ByteArray, user: ByteArray, algorithms: ByteArray, verified: Boolean): ByteArray
     private external fun passkeySign(line: ByteArray, hash: ByteArray, verified: Boolean): ByteArray
     private external fun passkeyFits(site: ByteArray, host: ByteArray): Int
@@ -150,6 +152,20 @@ object Vault {
     /** For the pairing; quantumkeys.pas says more. */
     @Synchronized fun kemKey(seed: ByteArray) = kemPublic(seed)
     @Synchronized fun kemSecret(seed: ByteArray, sealed: ByteArray) = kemReceive(seed, sealed)
+    /** For a phone that calls: the shared secret (32 bytes), then what the other phone gets. */
+    @Synchronized fun kemSend(key: ByteArray) = kemSendTo(key)
+
+    /** What merging did: nothing, as theirs had nothing new; a new file; or their file as it came, which has all of ours. */
+    enum class Merge { Ours, New, Theirs }
+
+    /**
+     * The sealed vault with the changes of another copy of it in it. own are
+     * the IDs of the phones this one connected. Throws WrongKeyException for
+     * one with another master password, and VaultException for another vault.
+     */
+    @Synchronized
+    fun mergedWith(file: ByteArray, key: ByteArray, theirs: ByteArray, own: List<ByteArray>): Pair<Merge, ByteArray> =
+        merged(file, key, theirs, own.fold(ByteArray(0)) { all, id -> all + id }).let { Merge.values()[it[0].toInt()] to it.copyOfRange(1, it.size) }
 
     /** 3 the same host, 2 one is below the other, 1 the same owner, 0 another site; sitematch.pas has the rules. */
     @Synchronized fun siteScore(page: String, saved: String) = if (saved.isBlank()) 0 else score(page.toByteArray(), saved.toByteArray())
@@ -296,17 +312,27 @@ object Vault {
     /** Something was changed on the phone that no computer has yet. */
     fun isChanged(context: Context): Boolean = synchronized(files) {
         val now = hash(sealed(context))
-        now != "" && Store(context).computers.none { cameTo(context, it) == now }
+        now != "" && Store(context).others.none { cameTo(context, it) == now }
     }
 
     /** No computer that is connected ever had this vault, so this may be all there is of it. */
-    fun isOnlyHere(context: Context): Boolean = exists(context) && Store(context).computers.all { cameTo(context, it) == "" }
+    fun isOnlyHere(context: Context): Boolean = exists(context) && Store(context).others.all { cameTo(context, it) == "" }
 
     /** The computer fetched this very file and did not bring it back merged: the two may be different vaults. */
     fun isLeftLying(context: Context, computer: Store.Computer): Boolean = synchronized(files) {
         val now = hash(sealed(context))
         now != "" && prefs(context).getString("gave" + computer.mark, "") == now && cameTo(context, computer) != now
     }
+
+    /** The SHA-256 of the file a phone that is called was last known to have, or null. */
+    fun lastAt(context: Context, phone: Store.Computer): ByteArray? =
+        cameTo(context, phone)?.takeIf { it != "" }?.let { Base64.decode(it, Base64.NO_WRAP) }
+
+    /** The file and what the phone last had, from the same moment: a talk that comes in changes both together. */
+    fun sealedAndLast(context: Context, phone: Store.Computer): Pair<ByteArray?, ByteArray?> = synchronized(files) { sealed(context) to lastAt(context, phone) }
+
+    fun forgetCame(context: Context, computer: Store.Computer) =
+        prefs(context).edit().remove("came" + computer.mark).remove("gave" + computer.mark).apply()
 
     fun markGiven(context: Context, computer: Store.Computer, data: ByteArray) =
         prefs(context).edit().putString("gave" + computer.mark, hash(data)).apply()
@@ -322,7 +348,7 @@ object Vault {
     fun remindLater(context: Context) = prefs(context).edit().putLong("reminded", System.currentTimeMillis()).apply()
 
     /** The phone is lost one day, and everything in it would be too. */
-    fun needsCopy(context: Context): Boolean = Store(context).computers.isEmpty() && !entries.isNullOrEmpty() && !isSaved(context) &&
+    fun needsCopy(context: Context): Boolean = Store(context).others.isEmpty() && !entries.isNullOrEmpty() && !isSaved(context) &&
         System.currentTimeMillis() - prefs(context).getLong("reminded", 0L) !in 0L..7 * 86_400_000L
 
     /** It is another file than this computer last had: changed here, or by another computer. */
@@ -553,6 +579,53 @@ object Vault {
         Unit
     }
 
+    /**
+     * Brings in what another phone changed in its copy, and returns the file
+     * as it is afterwards. key is wiped. Throws WrongKeyException when that
+     * copy has another master password, and VaultException for another vault.
+     * On a thread of its own.
+     */
+    fun takeChanges(context: Context, key: ByteArray, theirs: ByteArray, own: List<ByteArray>): ByteArray {
+        val before = round
+        try {
+            synchronized(files) {
+                val old = sealedOrRaise(context)
+                val (how, data) = mergedWith(old, key, theirs, own)
+                if (how == Merge.Ours) return old
+                val opened = writeChecked(context, data, key.copyOf())
+                opened.key.fill(0)
+                val read = ++reads
+                main.post {
+                    if (before == round && entries != null) take(read, opened)
+                    Talks.vaultArrived?.invoke()
+                }
+                return data
+            }
+        } finally {
+            key.fill(0)
+        }
+    }
+
+    /** The files the vault names, in the trash too. On a thread of its own. */
+    fun attachedIn(data: ByteArray, key: ByteArray): List<Attached> =
+        readWithKey(data, key.copyOf()).let { opened -> opened.key.fill(0); (opened.entries + opened.trash).flatMap { it.attachments } }
+
+    /** A file another phone sent: kept only when it opens with its key from the vault and is what the vault says. */
+    fun keepChecked(context: Context, attached: Attached, data: ByteArray): Boolean {
+        val key = hexBytes(attached.key)
+        try {
+            val plain = synchronized(this) { openFile(data, key, attached.id.toByteArray()) }
+            val good = hex(Crypto.sha256(plain)) == attached.sha256.lowercase()
+            plain.fill(0)
+            if (good) keepFile(context, hexBytes(attached.id), data)
+            return good
+        } catch (_: VaultException) {
+            return false
+        } finally {
+            key.fill(0)
+        }
+    }
+
     /** These take a moment and belong on a thread of their own. */
     @Synchronized
     fun readWithSecret(data: ByteArray, id: ByteArray, secret: ByteArray) = readWithKey(data, keyWithSecret(data, id, secret))
@@ -772,6 +845,8 @@ object Vault {
         key = it.key
         leftAt = 0
         onOpen.toList().forEach { it() }
+        // what other phones changed can come in now
+        Talks.syncPhones()
     }
 
     fun lock() {

@@ -55,12 +55,13 @@ class ListenService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        Talks.app = applicationContext
         notifications.createNotificationChannel(NotificationChannel(QUIET, "Waiting for the computer", NotificationManager.IMPORTANCE_MIN))
         notifications.createNotificationChannel(NotificationChannel(LOUD, "Unlock requests", NotificationManager.IMPORTANCE_HIGH))
         notifications.createNotificationChannel(NotificationChannel(UPDATES, "New versions", NotificationManager.IMPORTANCE_HIGH))
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         startForeground(
-            1, Notification.Builder(this, QUIET).setSmallIcon(R.drawable.ic_key).setContentTitle(if (store.computers.size > 1) "Ready to unlock your computers" else "Ready to unlock the computer")
+            1, Notification.Builder(this, QUIET).setSmallIcon(R.drawable.ic_key).setContentTitle(if (store.callable.isNotEmpty() && store.computers.none { !it.isPhone }) "Ready to sync with your other phone" else if (store.computers.size > 1) "Ready to unlock your computers" else "Ready to unlock the computer")
                 .setContentIntent(open).setOngoing(true).build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
         )
         registerReceiver(bluetoothChanged, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED))
@@ -80,7 +81,10 @@ class ListenService : Service() {
     @SuppressLint("MissingPermission")  // start() has checked
     private fun listen() {
         stopListening()
-        listOf(SERVICE, HOLD_SERVICE).forEach(::listenFor)
+        listOf(SERVICE, HOLD_SERVICE).forEach { listenFor(it, false) }
+        // Phones are not paired in Android's settings, which would open more
+        // than Agneta to each other. Nothing here trusts the line anyway.
+        listenFor(PHONE_SERVICE, true)
     }
 
     private fun stopListening() {
@@ -89,15 +93,17 @@ class ListenService : Service() {
     }
 
     @SuppressLint("MissingPermission")
-    private fun listenFor(service: UUID) {
+    private fun listenFor(service: UUID, unpaired: Boolean) {
         val mine = runCatching {
-            getSystemService(BluetoothManager::class.java)?.adapter?.listenUsingRfcommWithServiceRecord("Agneta", service)
+            getSystemService(BluetoothManager::class.java)?.adapter?.run {
+                if (unpaired) listenUsingInsecureRfcommWithServiceRecord("Agneta", service) else listenUsingRfcommWithServiceRecord("Agneta", service)
+            }
         }.onFailure { Log.w(TAG, "Bluetooth is not listening", it) }.getOrNull() ?: return
         servers.add(mine)
         thread(name = "bluetooth") {
             while (true) {
                 val socket = runCatching { mine.accept() }.getOrNull() ?: break
-                talkIn(socket, socket.inputStream, socket.outputStream)
+                talkIn(socket, socket.inputStream, socket.outputStream, runCatching { socket.remoteDevice.address }.getOrDefault(""))
             }
         }
     }
@@ -107,11 +113,12 @@ class ListenService : Service() {
         testServer = mine
         while (true) {
             val socket = runCatching { mine.accept() }.getOrNull() ?: break
-            talkIn(socket, socket.getInputStream(), socket.getOutputStream())
+            // the way back to another emulator, which the test sets up
+            talkIn(socket, socket.getInputStream(), socket.getOutputStream(), "tcp:10.0.2.2:47322")
         }
     }
 
-    private fun talkIn(socket: Closeable, input: InputStream, output: OutputStream) = thread(name = "talk") {
+    private fun talkIn(socket: Closeable, input: InputStream, output: OutputStream, from: String) = thread(name = "talk") {
         // a connection that says nothing does not stay
         val late = Runnable { runCatching { socket.close() } }
         Talks.main.postDelayed(late, 5000)
@@ -121,7 +128,7 @@ class ListenService : Service() {
                 val first = wire.receive()
                 Talks.main.removeCallbacks(late)
                 when (first[0].toInt().toChar()) {
-                    'P' -> pair(wire, first, socket)
+                    'P' -> pair(wire, first, socket, from)
                     'U' -> unlock(wire, first, input)
                     'H' -> hold(wire, first, input)
                     'V' -> takeDelivery(wire, first, Delivery.VERSION) { receiveVault(wire, first, socket, it) }.also { lastWords(wire, socket) }
@@ -147,7 +154,7 @@ class ListenService : Service() {
         }
     }
 
-    private fun pair(wire: Wire, first: ByteArray, socket: Closeable) {
+    private fun pair(wire: Wire, first: ByteArray, socket: Closeable, from: String) {
         val screen = Talks.pairingScreen ?: return
         val limit = Runnable { runCatching { socket.close() } }
         Talks.main.postDelayed(limit, PAIRING_SECONDS * 1000)
@@ -156,7 +163,7 @@ class ListenService : Service() {
             // Whoever sits in between could otherwise begin again and again,
             // unseen, until the numbers happen to be the same.
             val pairing = try {
-                Pairing(wire, first, Build.MODEL).also { brokenOff.set(0) }
+                Pairing(wire, first, Build.MODEL).also { it.from = from; brokenOff.set(0) }
             } catch (e: Exception) {
                 if (brokenOff.incrementAndGet() >= MOST_BROKEN_OFF) {
                     brokenOff.set(0)
@@ -200,7 +207,9 @@ class ListenService : Service() {
         store.find(id).also { if (it == null) wire.send(byteArrayOf('x'.code.toByte())) else store.touch(it) }
 
     private fun takeDelivery(wire: Wire, first: ByteArray, version: Int, receive: (Store.Computer) -> Unit) {
-        val computer = computerOf(wire, UnlockRequest.idOf(first, version)) ?: return
+        val id = UnlockRequest.idOf(first, version)
+        // the vault and its files may also come from a phone that this one connected; a new app only from a computer
+        val computer = (if (first[0] == 'A'.code.toByte()) null else store.phones.find { it.id.contentEquals(id) }) ?: computerOf(wire, id) ?: return
         if (!delivering.tryLock(TURN_SECONDS, TimeUnit.SECONDS)) return
         Talks.doing = if (first[0] == 'A'.code.toByte()) "Getting the app from ${computer.name}" else "Syncing with ${computer.name}"
         Talks.changed()
@@ -254,7 +263,8 @@ class ListenService : Service() {
             val wanted = Vault.isWanted(this)
             // in this order: a change between the two is seen by the second, or by keep
             val have = if (wanted) Vault.sealed(this) else null
-            val asks = Update.isAsked(this)
+            // only a computer brings a newer app
+            val asks = !computer.isPhone && computer.address == "" && Update.isAsked(this)
             delivery.answer(wanted, wanted && Vault.isNewsFor(this, computer), have, BuildConfig.VERSION_NAME, asks)
             if (asks) Update.told(this, computer.name)
             if (!wanted) return
@@ -264,7 +274,7 @@ class ListenService : Service() {
                 if (!isSame) Vault.markGiven(this, computer, have!!)
                 return
             }
-            when (Vault.keep(this, data, have, computer) { store.find(computer.id) != null }) {
+            when (Vault.keep(this, data, have, computer) { store.findAny(computer.id) != null }) {
                 Vault.Kept.Yes -> Unit
                 Vault.Kept.No -> return
                 Vault.Kept.Offered -> {
@@ -414,6 +424,8 @@ class ListenService : Service() {
         val SERVICE: UUID = UUID.fromString("a6e0b1f2-5c1d-4d0e-9b57-41474e455441")
         /** For the line that stays open: one service takes one connection from a computer. */
         val HOLD_SERVICE: UUID = UUID.fromString("a6e0b1f3-5c1d-4d0e-9b57-41474e455441")
+        /** Another phone calls this one, without a pairing in Android. */
+        val PHONE_SERVICE: UUID = UUID.fromString("a6e0b1f4-5c1d-4d0e-9b57-41474e455441")
 
         fun start(context: Context) {
             if (context.checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED)
