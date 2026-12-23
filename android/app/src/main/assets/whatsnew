@@ -1,3 +1,6 @@
+0.7.31
+Fixed an error window that could come up when a browser gave Agneta a wrong place for a login box.
+If something does go wrong in Agneta, the log now says where.
 0.7.30
 Several phones can unlock the same computer and sync the same vault. Connect another one in the Phone window; the phones connected before stay.
 The list at a login box holds still on pages that keep moving the focus, so it can be clicked.
