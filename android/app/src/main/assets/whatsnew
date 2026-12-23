@@ -1,3 +1,7 @@
+0.7.33
+You can share chosen entries with another person, phone to phone. Open People in the menu, make a shared group and connect the other person's phone. Then hold an entry and choose "Share...". Each person keeps their own vault and their own password.
+Shared entries stay on the phones for now. The computer does not show them yet.
+The phone now tells you, when you turn on your fingerprint or face, that the master password is needed again after the fingerprints on the phone change.
 0.7.32
 Two phones can keep the same vault without a computer. In the settings of the phone that has your passwords, choose "Connect another phone". The phones find each other over Bluetooth and are not paired in Android's settings.
 A sync from the computer no longer stops when the phone holds many attached files.
