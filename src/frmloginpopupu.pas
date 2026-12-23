@@ -84,7 +84,7 @@ type
     destructor Destroy; override;
     procedure ShowRows(const Heading: string; const Rows: TPopupRows; const Field: TRect; ProcessID: longint);
     // The box went elsewhere on the screen.
-    procedure Follow(const Field: TRect);
+    procedure Follow(const Place: TRect);
     property OnChoose: TPopupChoice read FOnChoose write FOnChoose;
     // The button at the end of a row, to see the entry itself.
     property OnOpen: TPopupChoice read FOnOpen write FOnOpen;
@@ -102,7 +102,7 @@ type
 implementation
 
 uses
-  Math, LCLIntf, InkDraw, ListStyle, BrowserPopup;
+  Math, LCLIntf, InkDraw, ListStyle, BrowserPopup, FormFields;
 
   {$R *.lfm}
 
@@ -198,11 +198,12 @@ begin
   tmrWatchTimer(nil);
 end;
 
-procedure TfrmLoginPopup.Follow(const Field: TRect);
+procedure TfrmLoginPopup.Follow(const Place: TRect);
 var
-  Area, Panel, Frame, Whole: TRect;
+  Field, Area, Panel, Frame, Whole: TRect;
   W, H, G: integer;
 begin
+  Field := ReportedPlace(Place.Left, Place.Top, double(Place.Right) - Place.Left, double(Place.Bottom) - Place.Top);
   FField := Field;
   // where it was put by hand, it stays
   if FMoved then

@@ -120,6 +120,9 @@ function OtherHosts(const Boxes: TFormBoxes; const Meanings: TFormMeanings; Here
 function CanBeSeen(const Place, Page: TRect): boolean;
 // Whether it can be seen right now.
 function InSight(const Place, Page: TRect): boolean;
+// The place a program reports for a box. Empty when it makes no sense: one that
+// is not on the screen may be said to be at the lowest number there is.
+function ReportedPlace(X, Y, W, H: double): TRect;
 
 // How many characters, not bytes.
 function CharsIn(const S: string): integer;
@@ -2120,6 +2123,17 @@ end;
 function InSight(const Place, Page: TRect): boolean;
 begin
   Result := CanBeSeen(Place, Page) and Page.Contains(Place.CenterPoint);
+end;
+
+function ReportedPlace(X, Y, W, H: double): TRect;
+const
+  // a long page scrolled far away is still within this
+  Most = 100000000;
+begin
+  Result := Rect(0, 0, 0, 0);
+  // written so that a value that is no number fails too
+  if (Abs(X) <= Most) and (Abs(Y) <= Most) and (W >= 0) and (W <= Most) and (H >= 0) and (H <= Most) then
+    Result := Bounds(Round(X), Round(Y), Round(W), Round(H));
 end;
 
 end.

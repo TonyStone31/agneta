@@ -623,7 +623,7 @@ begin
   if (V.vt = VT_ARRAY or VT_R8) and (V.parray <> nil) and Succeeded(SafeArrayGetLBound(V.parray, 1, Low)) and Succeeded(SafeArrayGetUBound(V.parray, 1, High)) and
     (High - Low = 3) and Succeeded(SafeArrayAccessData(V.parray, Pointer(Data))) then
   begin
-    Result := Types.Bounds(Round(Data[0]), Round(Data[1]), Round(Data[2]), Round(Data[3]));
+    Result := ReportedPlace(Data[0], Data[1], Data[2], Data[3]);
     SafeArrayUnaccessData(V.parray);
   end;
   VariantClear(V);

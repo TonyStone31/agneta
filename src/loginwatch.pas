@@ -671,7 +671,7 @@ begin
       V[I] := IterNumber(@Box);
       dbus_message_iter_next(@Box);
     end;
-    Result := Types.Bounds(V[0], V[1], V[2], V[3]);
+    Result := ReportedPlace(V[0], V[1], V[2], V[3]);
   end;
   dbus_message_unref(Reply);
 end;

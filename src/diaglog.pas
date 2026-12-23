@@ -16,10 +16,14 @@ procedure DiagStart(const FileName: string);
 procedure Diag(const Text: string);
 procedure DiagFmt(const Text: string; const Args: array of const);
 
+// Where the error being handled now came from. Its message stays out, as it may
+// name an entry or a file.
+procedure DiagError(E: TObject);
+
 implementation
 
 uses
-  Classes, SysUtils, SyncObjs;
+  Classes, SysUtils, SyncObjs, Math;
 
 const
   MostBytes = 1024 * 1024;   // then the older half goes to .old
@@ -81,6 +85,17 @@ end;
 procedure DiagFmt(const Text: string; const Args: array of const);
 begin
   Diag(Format(Text, Args));
+end;
+
+procedure DiagError(E: TObject);
+var
+  Places: string;
+  I: integer;
+begin
+  Places := HexStr(ExceptAddr);
+  for I := 0 to Min(ExceptFrameCount, 12) - 1 do
+    Places := Places + ' ' + HexStr(ExceptFrames[I]);
+  DiagFmt('Error %s at %s.', [E.ClassName, Places]);
 end;
 
 initialization

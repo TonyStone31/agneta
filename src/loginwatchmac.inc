@@ -192,7 +192,7 @@ begin
   if Value = nil then
     Exit;
   if AXValueGetValue(AXValueRef(Value), kAXValueCGSizeType, @Size) then
-    Result := Types.Bounds(Round(Where.x), Round(Where.y), Round(Size.Width), Round(Size.Height));
+    Result := ReportedPlace(Where.x, Where.y, Size.Width, Size.Height);
   CFRelease(Value);
 end;
 

@@ -541,6 +541,7 @@ type
     {$ENDIF}
     procedure ShowLock;
     procedure SessionEnds(Sender: TObject);
+    procedure ErrorCame(Sender: TObject; E: Exception);
     procedure UserActive(Sender: TObject; {$IF LCL_FULLVERSION >= 4990000} var Msg: TLMessage {$ELSE} Msg: cardinal {$ENDIF});
     procedure GoBack(Data: PtrInt);
 
@@ -834,6 +835,7 @@ begin
   ForceDirectories(ExtractFilePath(LogFile));
   ForceDirectories(ExtractFilePath(SettingsFile));
   DiagStart(LogFile);
+  Application.OnException := @ErrorCame;
   Diag('Started.');
   // copies a run that ended without its lock left behind
   DropOpenedFiles;
@@ -1124,6 +1126,13 @@ end;
 procedure TfrmMain.SessionEnds(Sender: TObject);
 begin
   FQuitting := True;
+end;
+
+// The same window as always, and a line in the log to find the fault by.
+procedure TfrmMain.ErrorCame(Sender: TObject; E: Exception);
+begin
+  DiagError(E);
+  Application.ShowException(E);
 end;
 
 procedure TfrmMain.btnBackClick(Sender: TObject);
