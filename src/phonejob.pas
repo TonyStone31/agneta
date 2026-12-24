@@ -35,6 +35,8 @@ type
     procedure SetStep(Value: TPhoneStep);
     // Calls the phone. False when the job was ended meanwhile.
     function Reached: boolean;
+    // 'Phone 3FA2: ' for the log, which tells two phones apart without naming them
+    function Mark: string;
   public
     constructor Create(const APhone: TPhone);
     destructor Destroy; override;
@@ -236,7 +238,7 @@ begin
       // the message may name the phone, so only what kind of fault it was
       // the place in the program, for the debug symbols of this build; once
       // while it is the same, as a job that fails at once is started again
-      Said := Format('Phone: %s stopped: %s at +%x.', [ClassName, E.ClassName, PtrUInt(ExceptAddr) - PtrUInt(HInstance)]);
+      Said := Format('%s%s stopped: %s at +%x.', [Mark, ClassName, E.ClassName, PtrUInt(ExceptAddr) - PtrUInt(HInstance)]);
       // and what the system said about the line
       if (E is EStreamError) and (FStream <> nil) and (FStream.LastError <> 0) then
         Said := Format('%s Socket error %d.', [Said, FStream.LastError]);
@@ -295,6 +297,13 @@ procedure TPhoneJob.ShowNumber(const Value: string);
 begin
   FNumber := Value;
   SetStep(psNumber);
+end;
+
+function TPhoneJob.Mark: string;
+begin
+  Result := 'Phone: ';
+  if Length(FPhone.ID) >= 2 then
+    Result := Format('Phone %.2X%.2X: ', [FPhone.ID[0], FPhone.ID[1]]);
 end;
 
 function TPhoneJob.Reached: boolean;
@@ -457,7 +466,7 @@ end;
 
 procedure TNearJob.TellLeaving(const Why: string);
 begin
-  Diag('Phone: ' + Why + '; the line stays.');
+  Diag(Mark + Why + '; the line stays.');
   FWatch.Told;
   FLock.Enter;
   try
@@ -483,7 +492,7 @@ begin
   try
     FWatch.Here;
     FHeld := True;
-    Diag('Phone: the line is held.');
+    Diag(Mark + 'the line is held.');
     FMissed := 0;
     while not Terminated do
     begin
@@ -501,7 +510,7 @@ begin
   finally
     FHeld := False;
     Line.Free;
-    DiagFmt('Phone: the line ended after %d s%s.', [(GetTickCount64 - Since) div 1000, IfThen(Terminated, ', closed here', '')]);
+    DiagFmt('%sthe line ended after %d s%s.', [Mark, (GetTickCount64 - Since) div 1000, IfThen(Terminated, ', closed here', '')]);
   end;
 end;
 
@@ -534,14 +543,14 @@ begin
       else if FNear then
       begin
         Pause := NextPause;
-        DiagFmt('Phone: it answers, but its Agneta does not; again in %d seconds.', [Pause div 1000]);
+        DiagFmt('%sit answers, but its Agneta does not; again in %d seconds.', [Mark, Pause div 1000]);
       end;
     except
       on E: EStreamError do
-        Diag('Phone: the line broke: ' + E.Message);
+        Diag(Mark + 'the line broke: ' + E.Message);
       on E: EPhone do
       begin
-        Diag('Phone: ' + E.Message);
+        Diag(Mark + E.Message);
         Pause := NextPause;
       end;
     end;

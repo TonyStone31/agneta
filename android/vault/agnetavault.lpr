@@ -1183,4 +1183,8 @@ exports
   SecurityKeys Name 'Java_us_tonystone_agneta_Vault_securityKeys',
   KeyWithSecurityKey Name 'Java_us_tonystone_agneta_Vault_keyWithSecurityKey';
 
+begin
+  // An exception would otherwise note the calls that led to it, and that walk
+  // goes on into Android's own code above ours, where it can read anywhere.
+  RaiseMaxFrameCount := 0;
 end.

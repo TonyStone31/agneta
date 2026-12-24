@@ -274,7 +274,8 @@ abstract class OpenActivity : Activity() {
                     Vault.readWithSecurityKey(data, pin, KeyCard(card))
                 } finally {
                     runCatching { card.close() }
-                    runOnUiThread { runCatching { nfc?.disableReaderMode(this) } }
+                    // The key is still at the phone. Let go of it now, and Android reads it itself and opens what the key says.
+                    root.postDelayed({ if (keyPin == null) runCatching { nfc?.disableReaderMode(this) } }, 5000)
                 }
             }
         }
