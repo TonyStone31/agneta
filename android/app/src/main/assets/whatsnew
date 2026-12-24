@@ -1,3 +1,7 @@
+0.7.34
+The phone app no longer closes itself when something goes wrong while it opens the vault. It says what went wrong.
+After a security key opens the vault on the phone, the key's own web page no longer comes up.
+The log on the computer tells two phones apart.
 0.7.33
 You can share chosen entries with another person, phone to phone. Open People in the menu, make a shared group and connect the other person's phone. Then hold an entry and choose "Share...". Each person keeps their own vault and their own password.
 Shared entries stay on the phones for now. The computer does not show them yet.
