@@ -95,16 +95,19 @@ class PeopleActivity : Activity() {
             val count = entriesOf(group)
             val menu: (View) -> Unit = { anchor ->
                 PopupMenu(this, anchor).run {
-                    for (person in all) menu.add(if (person.shares(group)) "Stop sharing with ${person.name}" else "Share with ${person.name}").setOnMenuItemClickListener {
-                        setShared(person, group, !person.shares(group)); true
-                    }
-                    if (all.isEmpty()) menu.add("Connect a person first, below").isEnabled = false
+                    // who got a group from somebody passes it to nobody, its maker decides who has it;
+                    // and stopping it here could not be turned back, so removing the group is the way out
+                    if (group.mine) for (person in all)
+                        menu.add(if (person.shares(group)) "Stop sharing with ${person.name}" else "Share with ${person.name}").setOnMenuItemClickListener {
+                            setShared(person, group, !person.shares(group)); true
+                        }
+                    if (!group.mine) menu.add("Only its maker can share it").isEnabled = false
+                    else if (all.isEmpty()) menu.add("Connect a person first, below").isEnabled = false
                     menu.add("Remove this group...").setOnMenuItemClickListener { removeGroup(group); true }
                     show()
                 }
             }
-            page.row(group.name, (if (count == 1) "1 entry" else "$count entries") + "  ·  " + (if (with == "") "shared with nobody yet" else "shared with $with") +
-                (if (group.mine) "" else "  ·  from somebody else"), icon = R.drawable.ic_key, more = menu, click = menu)
+            page.row(group.name, (if (count == 1) "1 entry" else "$count entries") + "  ·  " + (if (!group.mine) "from " + (if (with == "") "somebody else" else with) else if (with == "") "shared with nobody yet" else "shared with $with"), icon = R.drawable.ic_key, more = menu, click = menu)
         }
         page.row("New shared group", "For example Family. You put entries in it, then choose who gets it", SettingsPage.Look.Action, R.drawable.ui_add) { newGroup() }
         page.footnote("To put an entry in a group, hold your finger on it in the list and choose \"Share...\". Only what you put in a group is shared. Everything else in your vault, the trash too, stays with you.")
@@ -117,9 +120,10 @@ class PeopleActivity : Activity() {
             val menu: (View) -> Unit = { anchor ->
                 PopupMenu(this, anchor).run {
                     menu.add("Sync now").setOnMenuItemClickListener { sync(person); true }
-                    for (group in groups) menu.add(if (person.shares(group)) "Stop sharing ${group.name}" else "Share ${group.name}").setOnMenuItemClickListener {
-                        setShared(person, group, !person.shares(group)); true
-                    }
+                    for (group in groups) if (group.mine)
+                        menu.add(if (person.shares(group)) "Stop sharing ${group.name}" else "Share ${group.name}").setOnMenuItemClickListener {
+                            setShared(person, group, !person.shares(group)); true
+                        }
                     menu.add("Rename...").setOnMenuItemClickListener { askName(person, false); true }
                     menu.add("Forget...").setOnMenuItemClickListener { forget(person); true }
                     show()

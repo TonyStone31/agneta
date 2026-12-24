@@ -543,13 +543,24 @@ class MainActivity : OpenActivity() {
         if (groups.isEmpty()) return ask(AlertDialog.Builder(this).setTitle("No shared group yet")
             .setMessage("Entries are shared by putting them in a shared group, for example Family. Make one under \"People\" first.")
             .setPositiveButton("People") { _, _ -> startActivity(Intent(this, PeopleActivity::class.java)) }.setNegativeButton("Cancel", null))
-        ask(AlertDialog.Builder(this).setTitle("Share \"${entry.title}\" in").setItems(groups.map { it.name }.toTypedArray()) { _, i ->
-            Vault.share(this, entry, groups[i]) { problem ->
-                Toast.makeText(this, problem ?: "It is in \"${groups[i].name}\" now. The people of that group get it with the next sync.", Toast.LENGTH_LONG).show()
+        // two groups may have the same name, one of them somebody else's
+        val people = People(this).all
+        val names = groups.map { group ->
+            if (group.mine) group.name else "${group.name}, from ${people.find { it.shares(group) }?.name ?: "somebody else"}"
+        }
+        ask(AlertDialog.Builder(this).setTitle("Share \"${entry.title}\" in").setItems(names.toTypedArray()) { _, i -> confirmShare(entry, groups[i], names[i]) }
+            .setNegativeButton("Cancel", null))
+    }
+
+    private fun confirmShare(entry: Entry, group: Group, name: String) = ask(AlertDialog.Builder(this).setTitle("Share it in \"$name\"?")
+        .setMessage("Everybody in that group gets \"${entry.title}\" with the next sync, and with it the earlier passwords and other earlier values it has kept.\n\n" +
+            "For now a shared entry is only on this phone and on the phones of the people in the group. It leaves your computers and your other phones, and a saved copy of the vault does not hold it.")
+        .setPositiveButton("Share") { _, _ ->
+            Vault.share(this, entry, group) { problem ->
+                Toast.makeText(this, problem ?: "It is in \"${group.name}\" now. The people of that group get it with the next sync.", Toast.LENGTH_LONG).show()
                 if (problem == null) show()
             }
         }.setNegativeButton("Cancel", null))
-    }
 
     private fun stopSharing(entry: Entry) = ask(AlertDialog.Builder(this).setTitle("Stop sharing \"${entry.title}\"?")
         .setMessage("It goes back into your own vault. The others lose it with their next sync, but they may have seen or copied it; change its password if that matters.")

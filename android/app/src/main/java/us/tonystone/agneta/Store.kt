@@ -29,6 +29,8 @@ class Store(context: Context) {
     open inner class Opener(val mark: String) {
         val id: ByteArray = bytes("id")
         internal val alias: String? get() = prefs.getString(mark + "alias", null)
+        /** No after the fingerprints changed: the secret is gone, the rest is kept. */
+        val hasKey: Boolean get() = prefs.contains(mark + "secret")
 
         protected fun bytes(name: String): ByteArray = Base64.decode(prefs.getString(mark + name, ""), Base64.NO_WRAP)
 
@@ -36,7 +38,7 @@ class Store(context: Context) {
         fun cipherToRead(): Cipher {
             // Android may also have dropped it, with the screen lock for example
             val key = try {
-                keys().getKey(alias, null) as? SecretKey
+                alias?.let { keys().getKey(it, null) as? SecretKey }
             } catch (_: UnrecoverableKeyException) {
                 null
             } ?: throw KeyPermanentlyInvalidatedException()
@@ -102,7 +104,7 @@ class Store(context: Context) {
     fun find(id: ByteArray): Computer? = computers.find { MessageDigest.isEqual(it.id, id) }
 
     /** One whose secret opens this vault: its ID stands in the open part at the beginning. */
-    fun opens(vault: ByteArray?): Opener? = (listOfNotNull(own) + computers).find { isIn(vault, it.id) }
+    fun opens(vault: ByteArray?): Opener? = (listOfNotNull(own) + computers).find { it.hasKey && isIn(vault, it.id) }
 
     fun isIn(vault: ByteArray?, id: ByteArray): Boolean {
         val start = String(vault ?: return false, 0, minOf(vault.size, 8192), Charsets.ISO_8859_1)
@@ -161,6 +163,22 @@ class Store(context: Context) {
         edit.commit()
         dropKeys()
     }
+
+    /**
+     * Android threw the keys away, all at once, as it does when a fingerprint
+     * or face is added. The secrets they sealed are of no use anymore. The
+     * computers and phones stay: the vault still goes back and forth with
+     * them, and one that is connected again takes its old place.
+     */
+    fun loseKeys() {
+        val edit = prefs.edit()
+        for (mark in computers.map { it.mark } + OWN) for (name in listOf("nonce", "secret", "alias")) edit.remove(mark + name)
+        edit.commit()
+        dropKeys()
+    }
+
+    /** The computers this phone no longer unlocks, until they are connected again. */
+    val withoutKey: List<Computer> get() = computers.filter { !it.isPhone && !it.hasKey }
 
     private fun keys() = KeyStore.getInstance(PROVIDER).apply { load(null) }
 

@@ -36,10 +36,11 @@ class AskActivity : Activity() {
             computer.cipherToRead()
         } catch (_: KeyPermanentlyInvalidatedException) {
             ask.answer.complete(null)
-            store.forget(computer)
+            store.loseKeys()
             screen.clear()
-            screen.title("Pair again")
-            screen.text("The fingerprints or faces on this phone changed, so Android threw the key away. Unlock the computer with the master password and set up the phone again.")
+            screen.title("This phone cannot unlock ${computer.name} right now")
+            screen.text("The fingerprints or faces on this phone changed, so Android threw the keys away. Unlock ${computer.name} with the master password. Then choose Phone in its menu and connect this phone once more, and the phone unlocks it again.")
+            screen.text("Your passwords still go back and forth between the two.")
             Talks.askGone = null
             return
         }

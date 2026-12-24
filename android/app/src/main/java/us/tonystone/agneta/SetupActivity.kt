@@ -324,6 +324,8 @@ class SetupActivity : Activity() {
             if (Vault.isWanted(this) && Vault.exists(this))
                 parts += if (Vault.isLeftLying(this, computer)) "it fetched your passwords but did not take them. Look at Agneta there: it may have a vault of its own, and two vaults are not merged"
                     else if (Vault.isNewsFor(this, computer)) "your latest changes are not there yet" else "up to date"
+            // after the fingerprints changed
+            if (!computer.isPhone && !computer.hasKey) parts += "this phone does not unlock it until you connect the phone again from Phone in its menu"
             val menu: (View) -> Unit = { anchor ->
                 PopupMenu(this, anchor).run {
                     if (computer.isPhone && computer.address != "") menu.add("Sync now").setOnMenuItemClickListener { PhoneSync.kick(this@SetupActivity, true); true }

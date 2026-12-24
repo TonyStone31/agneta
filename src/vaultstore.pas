@@ -33,6 +33,9 @@ type
   EVaultChanged = class(EVaultError);
   // Changes from a copy of another vault.
   EOtherVault = class(EVaultError);
+  // A file from a later Agneta, which this one cannot read. It is never taken
+  // for a damaged one: nothing may be put in its place.
+  ENewerVault = class(EVaultError);
 
   TEntryKind = (ekLogin, ekNote, ekCard, ekPerson);
   TEntryField = (efName, efURL, efUsername, efPassword, efTOTP, efNotes, efGroup,
@@ -356,7 +359,7 @@ var
 begin
   I := IndexStr(Key, KindKeys);
   if (I < 0) and (Key <> '') then
-    raise EVaultError.Create('This vault was written by a newer Agneta. Update this copy first.');
+    raise ENewerVault.Create('This vault was written by a newer Agneta. Update this copy first.');
   Result := TEntryKind(Max(I, 0));
 end;
 
@@ -827,7 +830,7 @@ begin
       raise EVaultError.Create('The vault opened, but its contents are not readable.');
     Root := TJSONObject(Data);
     if Root.Get('format', 0) > VaultFormat then
-      raise EVaultError.Create('This vault was written by a newer Agneta. Update this copy first.');
+      raise ENewerVault.Create('This vault was written by a newer Agneta. Update this copy first.');
     Revision := Root.Get('revision', 0);
     FKeyed := Root.Get('keyed', '');
     FVaultID := Root.Get('vaultid', '');

@@ -198,9 +198,10 @@ abstract class OpenActivity : Activity() {
         val cipher = try {
             opener.cipherToRead()
         } catch (_: KeyPermanentlyInvalidatedException) {
-            store.forget(opener)
-            showLocked("The fingerprints or faces on this phone changed, so Android threw the key away. Use the master password, and " +
-                if (opener is Store.Computer) "pair with the computer again." else "turn on your fingerprint or face again in the settings.")
+            store.loseKeys()
+            val names = store.withoutKey.joinToString(", ") { it.name }
+            showLocked("The fingerprints or faces on this phone changed, so Android threw the keys away. Use the master password, and turn on your fingerprint or face again in the settings." +
+                if (names == "") "" else "\n\nYour passwords still go back and forth with $names. To unlock a computer with this phone again, connect the phone once more from Phone in the computer's menu.")
             return
         }
         finger = CancellationSignal().also {

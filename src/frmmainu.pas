@@ -1840,6 +1840,17 @@ begin
       SendTo(Peer, SyncMinutes * 60000);
       Exit;
     end;
+    on ENewerVault do
+    begin
+      // the phone's file is the better one; it stays, and so does this one
+      FFromPhone := nil;
+      FFromPeer := nil;
+      Peer.Note := 'The phone has a newer Agneta than this computer. Nothing was merged or replaced.';
+      FBar.Show(Peer.Note + ' Update Agneta on this computer, and the two sync again.', mtWarning, [], 'merge');
+      WriteLog(Peer.Note);
+      SendTo(Peer, SyncMinutes * 60000);
+      Exit;
+    end;
     on E: Exception do
     begin
       if not KeepPhoneFile('The vault from the phone could not be read. ' + WithoutFolder(E.Message)) then

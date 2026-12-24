@@ -125,6 +125,11 @@ object PhoneSync {
                         Log.i(TAG, "phone sync: ${e.message}")
                         awaySince[phone.mark] = now
                         if (e is ProtocolError) "${phone.name} sent something unexpected. Update Agneta on both phones." else "${phone.name} is not in reach."
+                    } catch (e: Exception) {
+                        // an answer that does not open with the keys of the talk, as from another device at that address
+                        Log.i(TAG, "phone sync: ${e.javaClass.simpleName}")
+                        awaySince[phone.mark] = now
+                        "${phone.name} sent something unexpected. Update Agneta on both phones."
                     }
                     notes[phone.mark] = note
                     Talks.changed()

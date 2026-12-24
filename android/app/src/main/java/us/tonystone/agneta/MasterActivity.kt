@@ -532,7 +532,9 @@ class MasterActivity : Activity() {
                     }
                 }, { problem -> offerFinger(key!!, "It was not set up. ${problem.message ?: ""}".trim()) }) {
                     Talks.tellAll("changed")
-                    done("Your fingerprint or face opens the vault now. If the fingerprints or faces on this phone change, the master password is needed once again.")
+                    val names = store.withoutKey.joinToString(", ") { it.name }
+                    done("Your fingerprint or face opens the vault now. If the fingerprints or faces on this phone change, the master password is needed once again." +
+                        if (names == "") "" else "\n\nTo unlock $names with this phone again, connect the phone once more from Phone in the computer's menu.")
                 }
             }
         }
