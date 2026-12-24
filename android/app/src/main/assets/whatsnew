@@ -1,3 +1,7 @@
+0.7.35
+When a fingerprint or face is added or changed on the phone, the phone keeps its computers. Your passwords still go back and forth. To unlock a computer with the phone again, connect the phone once more from Phone in the computer's menu.
+Only the person who made a shared group can share it with others. The list of groups says whose each one is, and before an entry is shared Agneta says what goes along with it.
+A computer with an older Agneta no longer puts its own vault in place of the one on a phone with a newer Agneta. It asks you to update the computer.
 0.7.34
 The phone app no longer closes itself when something goes wrong while it opens the vault. It says what went wrong.
 After a security key opens the vault on the phone, the key's own web page no longer comes up.
