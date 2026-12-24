@@ -1,3 +1,7 @@
+0.7.37
+If another program changed the vault file and Agneta locked before you answered the question about it, the vault you had open is kept. Agneta asks again after you unlock.
+On the phone, a finished step of the fill setup says that it is done, the line at the bottom still says "No computer" on a narrow screen, and the note about a new person goes away once their group has arrived.
+The phone's password generator and the trash use the same words as the computer.
 0.7.36
 Many words on the computer and the phone are plainer, and both use the same names: Make a password, Check my passwords, Files, Sharing.
 The phone's settings are in a new order, with headings. Fingerprint or face can be turned off again, the phone can be given a name, and Sharing is reachable from there.
