@@ -21,7 +21,7 @@ object frmExport: TfrmExport
     BorderSpacing.Left = 16
     BorderSpacing.Top = 14
     BorderSpacing.Right = 16
-    Caption = 'Take your passwords elsewhere'
+    Caption = 'Export to another program'
     Font.Height = -19
     Font.Style = [fsBold]
     ParentFont = False
@@ -63,7 +63,7 @@ object frmExport: TfrmExport
     BorderSpacing.Left = 16
     BorderSpacing.Top = 14
     BorderSpacing.Right = 16
-    Caption = 'Save the attachments too'
+    Caption = 'Save the attached files too'
     OnChange = ChoiceChange
     TabOrder = 2
   end

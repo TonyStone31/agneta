@@ -7,6 +7,12 @@ interface
 uses
   SysUtils, Math;
 
+const
+  // From this many bits on a password is good: the strength label says so, a
+  // master password is taken without a warning, and the password check does
+  // not list it as weak.
+  GoodBits = 50;
+
 // How many guesses a password stands up to, as a power of two. Words, runs
 // like 1234 or qwerty, repeats and years count for little, as programs that
 // guess try those first. It is an estimate, and rather too low than too high.
@@ -17,6 +23,9 @@ function CalculatePasswordStrength(const Password: string): extended;
 function PasswordStrengthLabel(Score: extended): string;
 // How long guessing takes on average, in words: 'about 12 years'.
 function GuessTime(Bits, GuessesPerSecond: extended): string;
+
+// The size of a file in words: '1 KB' for anything smaller, '3.2 MB'.
+function FileSizeText(Size: int64): string;
 
 // How long ago, in words: '5 minutes ago'. Both in the same time zone.
 function TimeAgo(const ATime, ANow: TDateTime): string;
@@ -241,6 +250,16 @@ begin
   Result := Format('about %d %s', [N, Names[I]]);
   if (N <> 1) or (I > 4) then
     Result := Result + 's';
+end;
+
+function FileSizeText(Size: int64): string;
+const
+  MB = 1024 * 1024;
+begin
+  if Size >= MB then
+    Result := Format('%.1f MB', [Size / MB])
+  else
+    Result := Format('%.0n KB', [Max(1, Size / 1024)]);
 end;
 
 function GenerateSecureRandomNumber(Min, Max: int32): int32;

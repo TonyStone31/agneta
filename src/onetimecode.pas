@@ -254,7 +254,7 @@ begin
   else if (Data is TJSONObject) and (TJSONObject(Data).Find('db') <> nil) then
   begin
     if TJSONObject(Data).Find('db') is TJSONString then
-      raise ECodesLocked.Create('This export has a password. Export once more without encryption, and delete that file afterwards.');
+      raise ECodesLocked.Create('This export is protected with a password, which Agneta cannot open. Export again without a password, and delete that file afterwards.');
     if TJSONObject(Data).Find('db') is TJSONObject then
       Items := TJSONObject(TJSONObject(Data).Find('db')).Get('entries', TJSONArray(nil));
   end;

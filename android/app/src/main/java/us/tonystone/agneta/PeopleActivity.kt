@@ -7,7 +7,6 @@ import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothManager
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.text.format.DateUtils
@@ -79,11 +78,12 @@ class PeopleActivity : Activity() {
 
     private var said = ""
 
-    private fun entriesOf(group: Group) = Vault.entries.orEmpty().count { it.shared == group.id }
+    /** What a group holds, the ones in the trash too: they are still in its file. */
+    private fun entriesOf(group: Group) = (Vault.entries.orEmpty() + Vault.trash).count { it.shared == group.id }
 
     private fun show(words: String) {
         said = words
-        val page = SettingsPage(this, "People", ::finish)
+        val page = SettingsPage(this, "Sharing", ::finish)
         val groups = Vault.groups
         val all = people.all
         val everything = Vault.entries.orEmpty() + Vault.trash
@@ -92,7 +92,7 @@ class PeopleActivity : Activity() {
         page.section("Shared groups")
         for (group in groups) {
             val with = all.filter { it.shares(group) }.joinToString(", ") { it.name }
-            val count = entriesOf(group)
+            val count = Vault.entries.orEmpty().count { it.shared == group.id }
             val menu: (View) -> Unit = { anchor ->
                 PopupMenu(this, anchor).run {
                     // who got a group from somebody passes it to nobody, its maker decides who has it;
@@ -101,8 +101,8 @@ class PeopleActivity : Activity() {
                         menu.add(if (person.shares(group)) "Stop sharing with ${person.name}" else "Share with ${person.name}").setOnMenuItemClickListener {
                             setShared(person, group, !person.shares(group)); true
                         }
-                    if (!group.mine) menu.add("Only its maker can share it").isEnabled = false
-                    else if (all.isEmpty()) menu.add("Connect a person first, below").isEnabled = false
+                    if (!group.mine) menu.add("Only the person who made it can share it").isEnabled = false
+                    else if (all.isEmpty()) menu.add("Connect a person first (below)").isEnabled = false
                     menu.add("Remove this group...").setOnMenuItemClickListener { removeGroup(group); true }
                     show()
                 }
@@ -130,20 +130,20 @@ class PeopleActivity : Activity() {
                 }
             }
             val detail = when {
-                person.groups.isEmpty() -> "Nothing is shared with them yet. Tap to choose a group"
+                person.groups.isEmpty() -> "Nothing shared yet. Tap to choose a group"
                 waiting == 1 -> "1 change not shared with them yet. Tap to sync"
                 waiting > 1 -> "$waiting changes not shared with them yet. Tap to sync"
-                person.syncedAt > 0 -> "Has the same as you, synced " + DateUtils.getRelativeTimeSpanString(person.syncedAt, now, DateUtils.MINUTE_IN_MILLIS)
+                person.syncedAt > 0 -> "Up to date, synced " + DateUtils.getRelativeTimeSpanString(person.syncedAt, now, DateUtils.MINUTE_IN_MILLIS)
                 else -> "Tap to sync"
             }
             page.row(person.name, if (note != "" && waiting > 0) note else detail, icon = R.drawable.ic_phone_on, dot = person.groups.isNotEmpty() && waiting == 0, more = menu) {
                 if (person.groups.isEmpty()) menu(it) else sync(person)
             }
         }
-        page.row("Connect a person", "Their phone has to show \"Let a person connect\" in Agneta, under People", SettingsPage.Look.Action, R.drawable.ui_add) { connect() }
-        page.row("Let a person connect", "This phone waits, and theirs looks for it", SettingsPage.Look.Action, R.drawable.ui_add) { letConnect() }
-        page.footnote("One of you chooses \"Let a person connect\", the other \"Connect a person\". Both phones show a number, which has to be the same. The phones are not paired in Android's settings, and a person never gets your vault: only the groups you share with them.\n\n" +
-            "Shared entries go over when the two of you are together and one taps the other's name here, with Agneta open on both phones. The last change to an entry wins, and its earlier values are kept in the entry.")
+        page.row("Connect a person", "The other person taps \"Let a person connect\"", SettingsPage.Look.Action, R.drawable.ui_add) { connect() }
+        page.row("Let a person connect", "The other person taps \"Connect a person\"", SettingsPage.Look.Action, R.drawable.ui_add) { letConnect() }
+        page.footnote("Both phones show a number, which has to be the same. The phones are not paired in Android's settings, and a person never gets your vault: only the groups you share with them.\n\n" +
+            "Shared entries go over when the two of you are together and one taps the other's name here, with Agneta unlocked on both phones. The last change to an entry wins, and its earlier values are kept in the entry.")
         setContentView(page.view)
     }
 
@@ -168,9 +168,15 @@ class PeopleActivity : Activity() {
 
     private fun removeGroup(group: Group) {
         val count = entriesOf(group)
-        if (group.mine && count > 0) return show("\"${group.name}\" still has entries. Take them back first: hold your finger on each one in the list and choose \"Stop sharing\".")
+        val live = Vault.entries.orEmpty().count { it.shared == group.id }
+        // on another phone of one's own a group has its key and not its entries, and
+        // removing it here would take the key from the phone that holds them
+        if (group.mine && Vault.groupData(group) == null)
+            return show("The entries of \"${group.name}\" are on another phone of yours. Remove the group there.")
+        if (group.mine && live > 0) return show("\"${group.name}\" still has entries. Take them back first: hold your finger on each one in the list and choose \"Stop sharing\".")
+        if (group.mine && count > 0) return show("\"${group.name}\" still has entries in the trash. Restore them or delete them for good first, under Trash in the menu of the list.")
         ask(AlertDialog.Builder(this).setTitle("Remove \"${group.name}\"?")
-            .setMessage(if (count > 0) "Its entries are no longer on this phone then. The others keep them." else "The group is taken off this phone.")
+            .setMessage(if (count > 0) "Its entries are no longer on this phone then. The others keep them." else "The group is removed from this phone.")
             .setPositiveButton("Remove") { _, _ ->
                 Vault.dropGroup(this, group) { problem ->
                     if (problem == null) people.dropGroup(group.id)
@@ -208,7 +214,7 @@ class PeopleActivity : Activity() {
         if (missing.isEmpty()) return true
         if (wants == again) {
             wants = 0
-            show("Without the permission for nearby devices the phones cannot find each other.")
+            show("Without the permission for nearby devices the phones cannot find each other. $ALLOW_IT")
         } else {
             wants = again
             requestPermissions(missing.toTypedArray(), again)
@@ -228,8 +234,12 @@ class PeopleActivity : Activity() {
         return Screen(this).also { setContentView(it.view) }
     }
 
+    /** For the phone that waits: nobody came while it could be found. */
+    private val tooLate = Runnable { if (People.waiting != null && answer == null && connecting) back("Nobody connected in time. Try again.") }
+
     private fun endConnecting() {
         stopped = true
+        Talks.main.removeCallbacks(tooLate)
         People.waiting = null
         People.paired = null
         answer?.complete(false)
@@ -254,7 +264,7 @@ class PeopleActivity : Activity() {
         if (adapter?.isEnabled != true && !BuildConfig.DEBUG) return show("Bluetooth is off. Turn it on first.")
         val screen = begin()
         screen.title("Looking for the other person's phone")
-        screen.text("Ask them to open Agneta, choose \"People\" in the menu, then \"Let a person connect\", and to allow their phone to be visible.")
+        screen.text("Ask them to open Agneta, choose \"Sharing\" in the menu, then \"Let a person connect\", and to allow their phone to be visible.")
         screen.text("Keep the phones close to each other. This can take a minute.")
         screen.button("Cancel") { back("") }
         thread(name = "person-connect") {
@@ -267,7 +277,7 @@ class PeopleActivity : Activity() {
                     try {
                         val (open, wire) = PhoneSync.connect(this, address)
                         line = open
-                        val pairing = CallPairing(wire, Build.MODEL, PERSON_PAIRING, 'Q')
+                        val pairing = CallPairing(wire, Store(this).ownName, PERSON_PAIRING, 'Q')
                         runOnUiThread { if (!stopped) compare(screen, pairing, address) }
                         return@thread
                     } catch (_: IOException) {
@@ -277,7 +287,7 @@ class PeopleActivity : Activity() {
                 }
                 Thread.sleep(2000)
             }
-            if (!stopped) back("No phone was found that waits for a person. Agneta has to show \"Waiting for the other person\" there.")
+            if (!stopped) back("The other phone was not found. It has to show \"Waiting for the other person\" in Agneta.")
         }
     }
 
@@ -287,9 +297,8 @@ class PeopleActivity : Activity() {
         screen.number(pairing.number.chunked(3).joinToString(" "))
         screen.text("If it does, nobody sits between the two phones. This person gets only the groups you share with them, never your vault.")
         screen.button("Yes, it is the same") {
-            screen.clear()
-            screen.title("Now confirm it on ${pairing.phone}")
-            screen.button("Cancel") { back("") }
+            // the number stays: the other phone still asks about it
+            screen.answered("Now confirm it on ${pairing.phone}.") { back("") }
             thread(name = "person-connect") {
                 val unused = Crypto.random(Crypto.SECRET)
                 try {
@@ -303,7 +312,8 @@ class PeopleActivity : Activity() {
                 }
             }
         }
-        screen.button("No") { back("The numbers were different, so nobody was connected. Try again.") }
+        screen.button("No, it differs") { back("The numbers were different, so nobody was connected. Try again.") }
+        screen.button("Cancel") { back("") }
     }
 
     private fun connected(person: People.Person) {
@@ -322,7 +332,8 @@ class PeopleActivity : Activity() {
         ListenService.start(this)
         val screen = begin()
         screen.title("Waiting for the other person")
-        screen.text("On their phone: Agneta, \"People\" in the menu, then \"Connect a person\". Keep the phones close to each other.")
+        screen.text("On their phone: Agneta, \"Sharing\" in the menu, then \"Connect a person\". Keep the phones close to each other.")
+        screen.text("This phone can be found for two minutes.")
         screen.button("Cancel") { back("") }
         People.waiting = { pairing ->
             val mine = CompletableFuture<Boolean>()
@@ -334,17 +345,17 @@ class PeopleActivity : Activity() {
                 screen.number(pairing.number.chunked(3).joinToString(" "))
                 screen.text("If it does, nobody sits between the two phones. This person gets only the groups you share with them, never your vault.")
                 screen.button("Yes, it is the same") {
-                    screen.clear()
-                    screen.title("Now confirm it on ${pairing.computer}")
-                    screen.button("Cancel") { back("") }
+                    screen.answered("Now confirm it on ${pairing.computer}.") { back("") }
                     mine.complete(true)
                 }
-                screen.button("No") { mine.complete(false); back("The numbers were different, so nobody was connected. Try again.") }
+                screen.button("No, it differs") { mine.complete(false); back("The numbers were different, so nobody was connected. Try again.") }
+                screen.button("Cancel") { mine.complete(false); back("") }
             }
             runCatching { mine.get(WAIT_MS, TimeUnit.MILLISECONDS) }.getOrDefault(false)
         }
         People.paired = { id -> people.find(id)?.let(::connected) }
-        Talks.main.postDelayed({ if (People.waiting != null && answer == null && connecting) back("Nobody connected in time. Try again.") }, WAIT_MS)
+        // as long as Android keeps the phone visible; after that nobody can find it
+        Talks.main.postDelayed(tooLate, VISIBLE_MS)
         // the other phone finds this one by looking, as the two are not paired in Android
         if (adapter?.isEnabled == true)
             runCatching { startActivityForResult(Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE).putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, 120), 7) }
@@ -356,5 +367,6 @@ class PeopleActivity : Activity() {
 
     private companion object {
         const val WAIT_MS = 180_000L
+        const val VISIBLE_MS = 120_000L
     }
 }

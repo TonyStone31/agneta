@@ -26,7 +26,7 @@ object frmLeaks: TfrmLeaks
     BorderSpacing.Left = 14
     BorderSpacing.Top = 10
     BorderSpacing.Right = 14
-    Caption = 'Click an address to look it up. It goes to XposedOrNot; LeakCheck gets only a part of its hash. Nothing else is sent. The answers are kept in the vault. Have I Been Pwned opens in the browser.'
+    Caption = 'Click an address to look it up. The address is sent to XposedOrNot; LeakCheck gets only part of a scrambled form of it. Nothing else is sent. The answers are kept in the vault. Have I Been Pwned opens in the browser.'
     WordWrap = True
   end
   object btnAll: TButton

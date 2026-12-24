@@ -81,14 +81,14 @@ class AttachedFiles(
         val create = Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
             .setType(CopyProvider.typeOf(attached.name)).putExtra(Intent.EXTRA_TITLE, attached.name)
         return runCatching { activity.startActivityForResult(create, SAVE_CODE) }
-            .onFailure { say("This phone has no place to save files.") }.isSuccess
+            .onFailure { say("This phone has no app to choose a folder with.") }.isSuccess
     }
 
     fun save(attached: Attached, where: Uri) = thread(name = "file") {
         val problem = runCatching {
             val data = Vault.openAttached(activity, attached)
             try {
-                (activity.contentResolver.openOutputStream(where, "wt") ?: throw VaultException("The place cannot be written to.")).use { it.write(data) }
+                (activity.contentResolver.openOutputStream(where, "wt") ?: throw VaultException("That folder cannot be written to. Choose another.")).use { it.write(data) }
             } finally {
                 data.fill(0)
             }
@@ -180,9 +180,9 @@ class AttachedFiles(
 
     override fun drop(attached: Attached) {
         val entry = entryId() ?: return
-        ask(AlertDialog.Builder(activity).setTitle("Take the file off?")
-            .setMessage("\"${attached.name}\" is taken off this entry, here and on the computer with the next sync.")
-            .setPositiveButton("Take off") { _, _ -> change(JSONObject().put("id", entry).put("dropattach", attached.id)) { update() } }
+        ask(AlertDialog.Builder(activity).setTitle("Remove the file from this entry?")
+            .setMessage("\"${attached.name}\" is removed from this entry, here now and on your other devices with the next sync.")
+            .setPositiveButton("Remove") { _, _ -> change(JSONObject().put("id", entry).put("dropattach", attached.id)) { update() } }
             .setNegativeButton("Cancel", null))
     }
 

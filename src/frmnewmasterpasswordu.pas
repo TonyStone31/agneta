@@ -50,8 +50,6 @@ uses
 
 const
   MinMasterLength = 8;
-  // below this a password is only taken after a warning
-  EnoughBits = 50;
   // No card does more: each guess moves the 256 MB through its memory several
   // times, and that memory passes about 1000 GB in a second.
   CardGuesses = 250;
@@ -132,10 +130,10 @@ begin
     edtMasterPassword2.SetFocus;
     Exit;
   end;
-  if (GuessBits(Password) < EnoughBits) and (FWarnedAbout <> Password) then
+  if (GuessBits(Password) < GoodBits) and (FWarnedAbout <> Password) then
   begin
     FWarnedAbout := Password;
-    FBar.Show('This one can be guessed. Make it longer, or confirm again to use it.', mtWarning, [], 'check');
+    FBar.Show('This password is easy to guess. Make it longer, or confirm again to use it anyway.', mtWarning, [], 'check');
     Exit;
   end;
   ModalResult := mrOk;

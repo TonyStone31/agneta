@@ -118,7 +118,7 @@ object PhoneSync {
                     } catch (_: UnknownHere) {
                         "${phone.name} no longer knows this phone. Forget it here and connect it again."
                     } catch (e: WrongKeyException) {
-                        "${phone.name} has another master password. Change it there to the one of this phone, or forget it here and connect it again."
+                        "${phone.name} has a different master password, so the two phones cannot sync. A computer with Agneta that both are connected to brings them together."
                     } catch (e: VaultException) {
                         e.message ?: "The vault of ${phone.name} could not be read."
                     } catch (e: IOException) {
@@ -138,6 +138,7 @@ object PhoneSync {
                 key?.fill(0)
                 busy.set(false)
                 Talks.doing = ""
+                Talks.doingWith = ""
                 Talks.changed()
                 if (again.getAndSet(false)) Talks.main.post { kick(app, asked) }
             }
@@ -150,18 +151,19 @@ object PhoneSync {
             val (now, last) = Vault.sealedAndLast(context, phone)
             var file = now ?: return ""
             Talks.doing = "Syncing with ${phone.name}"
+            Talks.doingWith = phone.mark
             Talks.changed()
             var answer = call(context, phone) { Calling.vault(it, called, file, last) }
             if (answer.outcome == Calling.Outcome.Changes) {
                 val theirs = answer.theirs!!
-                if (key == null) return "${phone.name} has changes. They come in when you open your passwords here."
+                if (key == null) return "${phone.name} has changes. They come in when you unlock Agneta here."
                 file = Vault.takeChanges(context, key.copyOf(), theirs, Store(context).phones.map { it.id })
                 // it has this one now, and the next file follows it
                 Vault.markCame(context, phone, theirs)
                 answer = call(context, phone) { Calling.vault(it, called, file, Crypto.sha256(theirs)) }
             }
             when (answer.outcome) {
-                Calling.Outcome.NotWanted -> return "${phone.name} is set to keep no passwords. Choose \"Keep my passwords on this phone\" there."
+                Calling.Outcome.NotWanted -> return "${phone.name} is set to unlock only. Turn on \"Keep my passwords on this phone\" there."
                 // changed there again meanwhile: one more round takes it
                 Calling.Outcome.Changes -> { again.set(true); return "" }
                 else -> Vault.markCame(context, phone, file)

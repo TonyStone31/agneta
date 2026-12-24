@@ -12,9 +12,9 @@ uses
 const
   // what the boxes are called, here and in lists of earlier values
   FieldNames: array[TEntryField] of string =
-    ('Name', 'Website', 'User name', 'Password', 'Setup key', 'Notes', 'Folder', 'Name on the card', 'Card number', 'Good through',
-    'Security code', 'PIN', 'First name', 'Middle name', 'Last name', 'Company', 'Birthday', 'Email', 'Phone', 'Street', 'Street, second line',
-    'City', 'State or region', 'ZIP or postal code', 'Country', 'Passkey');
+    ('Name', 'Website', 'User name', 'Password', 'Setup key', 'Notes', 'Folder', 'Name on the card', 'Card number', 'Expires', 'Security code',
+    'PIN', 'First name', 'Middle name', 'Last name', 'Company', 'Birthday', 'Email', 'Phone', 'Street', 'Street, second line', 'City',
+    'State or region', 'ZIP or postal code', 'Country', 'Passkey');
 
 // By its name in the file.
 function FieldNamed(const Key: string): TEntryField;

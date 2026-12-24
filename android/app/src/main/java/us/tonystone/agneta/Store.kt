@@ -89,11 +89,32 @@ class Store(context: Context) {
     /** Everything that gets this vault: the computers, and the phones connected from here. */
     val others: List<Computer> get() = computers + phones
 
-    /** A phone that is known by this ID is replaced. */
-    fun savePhone(name: String, id: ByteArray, channelKey: ByteArray, address: String) {
+    /**
+     * A phone that is known by this ID is replaced. So is one at the same
+     * address, which is the same phone connected once more: it gets a new ID
+     * each time, and would stand in the list twice. Returns the ones that went.
+     */
+    fun savePhone(name: String, id: ByteArray, channelKey: ByteArray, address: String): List<Computer> {
+        val before = phones.filter { address != "" && it.address == address && !MessageDigest.isEqual(it.id, id) }
+        val label = before.firstNotNullOfOrNull { prefs.getString(it.mark + "label", null) }
+        before.forEach(::forget)
         val mark = phones.find { MessageDigest.isEqual(it.id, id) }?.mark ?: (id.joinToString("") { "%02x".format(it) } + ".")
         check(prefs.edit().putString(mark + PHONE, name).putString(mark + "id", text(id)).putString(mark + "channel", text(channelKey))
-            .putString(mark + "address", address).commit())
+            .putString(mark + "address", address).apply { if (label != null) putString(mark + "label", label) }.commit())
+        return before
+    }
+
+    /**
+     * The same for a phone that connected this one, once it did so again:
+     * the entry from the time before goes, and its name here is kept.
+     */
+    fun dropEarlier(id: ByteArray): List<Computer> {
+        val now = find(id) ?: return emptyList()
+        val before = computers.filter { it.isPhone && now.address != "" && it.address == now.address && it.mark != now.mark }
+        val label = before.firstNotNullOfOrNull { prefs.getString(it.mark + "label", null) }
+        before.forEach(::forget)
+        if (label != null && !prefs.contains(now.mark + "label")) prefs.edit().putString(now.mark + "label", label).commit()
+        return before
     }
 
     val isPaired: Boolean get() = prefs.all.keys.any { it.endsWith(NAME) || it.endsWith(PHONE) } || hasPeople
@@ -145,6 +166,26 @@ class Store(context: Context) {
     }
 
     fun forgetOwn() = own?.let(::forget)
+
+    /**
+     * The person turned the fingerprint or face off for the passwords here. A
+     * key that a computer gave may still open them, as it unlocks that
+     * computer, so the choice is kept apart from the keys.
+     */
+    var fingerOff: Boolean
+        get() = prefs.getBoolean(OWN + "off", false)
+        set(value) = check(prefs.edit().run { if (value) putBoolean(OWN + "off", true) else remove(OWN + "off") }.commit())
+
+    /** What the fingerprint or face opens the passwords on this phone with, or null when it is off. */
+    fun opensHere(vault: ByteArray?): Opener? = if (fingerOff) null else opens(vault)
+
+    /** What this phone calls itself to the computers and phones it is connected with: the model, unless the person chose a name. */
+    var ownName: String
+        get() = prefs.getString(OWN + "name", null)?.takeIf { it.isNotBlank() } ?: android.os.Build.MODEL
+        set(value) = check(prefs.edit().run {
+            val name = value.filter { !it.isISOControl() && it !in "<>&" }.trim().take(40)
+            if (name == "") remove(OWN + "name") else putString(OWN + "name", name)
+        }.commit())
 
     fun rename(computer: Computer, name: String) =
         check(prefs.edit().run { if (name.isBlank()) remove(computer.mark + "label") else putString(computer.mark + "label", name.trim()) }.commit())

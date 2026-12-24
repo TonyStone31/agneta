@@ -147,23 +147,23 @@ const
 
   HashSize = 32;
   BlockSize = 16;
-  Unexpected = 'The security key sent something else than expected.';
+  Unexpected = 'The security key gave an answer Agneta did not expect. Take it out, put it in again and try once more.';
 
 function StatusText(Status: byte): string;
 begin
   case Status of
-    FidoWrongPin: Result := 'That is not the PIN of this security key.';
-    $32: Result := 'The PIN was wrong too often, and the security key is shut for good. Only a reset opens it, and that wipes what it kept.';
-    $34: Result := 'The PIN was wrong three times in a row. Take the security key out and put it in again.';
+    FidoWrongPin: Result := 'That PIN is wrong.';
+    $32: Result := 'The key has locked its PIN after too many wrong ones. Only resetting the key opens it again, and that erases what it holds.';
+    $34: Result := 'Three wrong PINs in a row. Unplug the key, plug it in again and try once more.';
     $35: Result := 'This security key has no PIN.';
     $36: Result := 'This security key wants its PIN.';
     $37: Result := 'The security key does not take a PIN like that.';
     $2E: Result := 'This security key does not open this vault.';
-    $27, $2F: Result := 'Nobody touched the security key in time.';
-    FidoCanceled: Result := 'Not waiting for the security key any more.';
+    $27, $2F: Result := 'The key was not touched in time.';
+    FidoCanceled: Result := 'Canceled.';
     $28: Result := 'The security key is full.';
     else
-      Result := Format('The security key refused (error %d).', [Status]);
+      Result := Format('The security key refused (error %d). Take it out, put it in again and try once more.', [Status]);
   end;
 end;
 
@@ -219,7 +219,7 @@ begin
     while Length(Result) <> Size do
     begin
       if not ReadReport(Report, Patience) then
-        raise EFidoKey.Create('The security key does not answer.');
+        raise EFidoKey.Create('The security key does not answer. Take it out, put it in again and try once more.');
       // other programs talk to the key on channels of their own
       if (Length(Report) <> ReportSize) or (TPack.BE_To_UInt32(Report) <> Channel) then
         Continue;

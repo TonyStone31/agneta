@@ -224,7 +224,7 @@ begin
           Says := Says + '. Is it complete? A digit looks wrong.';
       end;
       efExpiry: if CardExpired(KeptValue(efExpiry, Row.Box.Text), Now) then
-          Says := Says + ' (expired)';
+          Says := 'Expired';
     end;
     Row.Head.Caption := Says;
   end;
@@ -284,7 +284,7 @@ begin
   begin
     Typed := Trim(BoxOf(efExpiry).Text);
     if (Typed <> '') and not ReadExpiry(Typed, Year, Month) then
-      Result := 'The date of the card cannot be read. Write it as 04/31.';
+      Result := 'The date of the card cannot be read. Write it like 04/31.';
   end
   else
   begin

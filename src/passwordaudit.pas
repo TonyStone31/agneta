@@ -33,10 +33,6 @@ implementation
 uses
   DateUtils, CoreProcs;
 
-const
-  // in bits; a site that stores passwords badly loses less than this in days
-  WeakBelow = 60;
-
 function Pressing(const Item: TAuditItem): integer;
 begin
   Result := 0;
@@ -64,7 +60,7 @@ begin
         Inc(Item.SharedWith);
     if Item.SharedWith > 0 then
       Include(Item.Problems, apReused);
-    if CalculatePasswordStrength(E[efPassword]) < WeakBelow then
+    if CalculatePasswordStrength(E[efPassword]) < GoodBits then
       Include(Item.Problems, apWeak);
     Item.AgeDays := -1;
     if E.PasswordSet <> '' then

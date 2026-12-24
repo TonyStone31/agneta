@@ -62,6 +62,16 @@ class Screen(private val activity: Activity) {
     fun view(v: View) = add(v)
     fun button(text: String, click: () -> Unit) = add(Button(activity).apply { this.text = text; isAllCaps = false; textSize = 17f; setOnClickListener { click() } }, top = 20)
 
+    /**
+     * The answers go and what was asked stays, with a line about what comes
+     * next: a number that the other device still shows has to be there to compare.
+     */
+    fun answered(next: String, cancel: () -> Unit) {
+        for (i in column.childCount - 1 downTo 0) if (column.getChildAt(i) is Button) column.removeViewAt(i)
+        text(next)
+        button("Cancel", cancel)
+    }
+
     /** Small ones side by side, for one thing on a list. */
     fun buttons(vararg pairs: Pair<String, () -> Unit>) = add(LinearLayout(activity).apply {
         gravity = Gravity.CENTER_HORIZONTAL

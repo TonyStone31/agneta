@@ -328,7 +328,7 @@ begin
   if FMaking then
   begin
     btnNotYet.Caption := 'Cancel';
-    btnSave.Caption := 'Use it';
+    btnSave.Caption := 'Use this password';
   end
   else if Final then
     btnSave.Caption := 'Yes, save it'
@@ -424,7 +424,7 @@ begin
   if FOnSave(FLogin, edtPassword.Text) then
     Hide
   else
-    lblState.Caption := 'It could not be saved. See the Agneta window.';
+    lblState.Caption := 'The login could not be saved. The Agneta window says why.';
 end;
 
 procedure TfrmSaveLogin.btnHelpClick(Sender: TObject);

@@ -32,7 +32,7 @@ class AuditPage(private val pieces: Pieces, private val open: (Entry) -> Unit) {
             val entries = Vault.entries ?: return@audit
             val rows = found.mapNotNull { (id, what) -> entries.find { it.id == id }?.let { it to what } }
             says.text = if (rows.isEmpty()) "No password needs attention."
-                else (if (rows.size == 1) "One password deserves a change." else "${rows.size} passwords deserve a change, the most pressing first.") +
+                else (if (rows.size == 1) "One password should be changed." else "${rows.size} passwords should be changed, the most urgent first.") +
                     if (rows.any { "age unknown" in it.second }) " Imported passwords have no known age." else ""
             column.addView(pieces.textButton(old(years)) { choose(it) }, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = pieces.dp(8) })
             rows.forEach { (entry, what) -> row(entry, what) }

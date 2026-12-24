@@ -140,7 +140,7 @@ class UpdateActivity : Activity() {
         screen.title("Check for updates")
         screen.text("This phone has version ${BuildConfig.VERSION_NAME}.")
         if (Store(this).computers.isEmpty()) {
-            screen.text("This app never goes on the Internet. New versions come from a computer with Agneta, once one is connected in Settings.")
+            screen.text("This app never uses the Internet. New versions come from a computer with Agneta, once one is connected in Settings.")
             screen.button("Close") { finish() }
             return
         }
@@ -151,7 +151,7 @@ class UpdateActivity : Activity() {
             Update.isAsked(this) || told == null || System.currentTimeMillis() - told.second > 3600_000 -> {
                 Update.ask(this)
                 screen.text(
-                    "This app never goes on the Internet. Your computer brings new versions: the next time it calls, it sends one if it has it, " +
+                    "This app never uses the Internet. Your computer brings new versions: the next time it calls, it sends one if it has it, " +
                         "and a message here says so. That is right away when Agneta is unlocked there and the computer is near, otherwise within ten minutes."
                 )
             }
@@ -176,7 +176,7 @@ class UpdateActivity : Activity() {
         )
         thread(name = "install") {
             runCatching { Update.install(applicationContext, result) }
-                .onFailure { runOnUiThread { show("It could not be handed to Android. ${it.message}") } }
+                .onFailure { runOnUiThread { show("The update could not be passed to Android. ${it.message}") } }
         }
     }
 
@@ -191,8 +191,8 @@ class UpdateActivity : Activity() {
                 busy = false
             }
             PackageInstaller.STATUS_SUCCESS -> show("")
-            PackageInstaller.STATUS_FAILURE_ABORTED -> show("It was not installed.")
-            else -> show("Android did not install it. ${intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: ""}")
+            PackageInstaller.STATUS_FAILURE_ABORTED -> show("The update was not installed.")
+            else -> show("Android did not install the update. ${intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: ""}")
         }
     }
 

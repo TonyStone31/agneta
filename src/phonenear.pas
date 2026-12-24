@@ -97,12 +97,12 @@ begin
   if FLostAt > 0 then
   begin
     if Walked(FLostAt) and (Tick >= FLostAt + WalkPatience) then
-      Result := 'somebody walked away with the phone'
+      Result := 'the phone was carried away'
     else if Tick >= FLostAt + Patience then
       Result := 'the phone is out of reach';
   end
   else if Walked(Tick) and (FReadings >= ReadingsNeeded) and (FLately <= FUsual - Weaker) then
-    Result := Format('somebody walks away with the phone, and its signal fell by %.0f dB', [FUsual - FLately]);
+    Result := Format('the phone is being carried away, its signal fell by %.0f dB', [FUsual - FLately]);
 end;
 
 end.

@@ -90,7 +90,7 @@ class FilesPage(private val pieces: Pieces, private val attachments: List<Attach
                 addView(pieces.label(file.name, 16f, pieces.ink).apply { if (i == which) typeface = Typeface.DEFAULT_BOLD })
                 val size = Formatter.formatShortFileSize(activity, file.size)
                 val kind = file.name.substringAfterLast('.', "").uppercase().ifEmpty { "File" }
-                addView(pieces.label("$size  ·  $kind" + if (here[i]) "" else "\nOn the computer, comes with the next sync", 14f, pieces.faint))
+                addView(pieces.label("$size  ·  $kind" + if (here[i]) "" else "\nNot on this phone yet, comes with the next sync", 14f, pieces.faint))
                 isFocusable = true
                 setOnClickListener { showFile(i) }
             }
@@ -101,7 +101,7 @@ class FilesPage(private val pieces: Pieces, private val attachments: List<Attach
         saveButton.isEnabled = here[which]
         openButton.isEnabled = here[which]
         if (!here[which]) {
-            message("On the computer, comes with the next sync")
+            message("Not on this phone yet. It comes with the next sync.")
             return
         }
         message("Opening the file...")

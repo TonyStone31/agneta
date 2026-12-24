@@ -81,7 +81,7 @@ begin
     Exit;
   Go := WindowNow = FWindow;
   if not Go then
-    FOnStopped('Another window came up, so the typing was stopped.');
+    FOnStopped('Another window came up, so the typing was stopped. Click the box and try again.');
   if not Go or (FForm = nil) then
     Exit;
   if FPaced and (FTyped > 0) then

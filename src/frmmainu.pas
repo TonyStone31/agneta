@@ -510,8 +510,10 @@ type
     FSendTo: TPeer;
     FFromPhone: TBytes;        // the vault of FFromPeer, with changes that are not in this one yet
     FFromPeer: TPeer;
+    FSetAside: string;         // the hash of the phone's file that was last set aside unread
     FPhoneMaster: string;      // the master password of FFromPhone, when it is another
     FAsksMaster: boolean;      // and nobody typed it yet
+    FKeyChanged: boolean;      // the vault got a new key here, so a phone may still have the one from before
     FPhoneSecret: TBytes;      // what a phone opens the vault with, while that is open
     FSecretOf: TBytes;         // the ID of that phone
     FGoodFile: string;         // SHA-256 of the vault file that was opened or saved
@@ -557,6 +559,8 @@ type
     function CheckPhoneMaster(const APassword: string; out AMessage: string): boolean;
     procedure AskPhoneMaster;
     function KeepPhoneFile(const Problem: string): boolean;
+    procedure SetPhoneFileAside(Peer: TPeer; const Problem: string);
+    procedure LeavePhoneFile(Peer: TPeer; const Data: TBytes; const Problem, Advice: string);
     function SaveLock(const Lock: TVaultLock): boolean;
     function SaveVault(const Ready: TBytes = nil): boolean;
     procedure SetVaultPassword(const Password: string);
@@ -600,6 +604,7 @@ type
     function AskCurrentMaster(out Password: string): boolean;
     function AttachmentFiles: TAttachmentFiles;
     procedure ResetPhones;
+    procedure RenamePhone(Sender: TObject);
     function VaultHasPhone: boolean;
     procedure ConnectPhone(Sender: TObject);
     procedure ShowPhoneApp(Sender: TObject);
@@ -1356,7 +1361,7 @@ begin
   if not FPhoneSyncs or (FAppJob <> nil) or (FSending <> nil) then
     Exit
   else if FFromPhone <> nil then
-    Result := Result + ' · changes from the phone wait'
+    Result := Result + ' · changes from the phone are waiting'
   else
   begin
     Peer := BestPeer;
@@ -1424,7 +1429,7 @@ end;
 
 procedure TfrmMain.UpdaterUpdateFound(Sender: TObject; const NewVersion, Notes: string);
 begin
-  FBar.ShowQuestion(Format('Agneta %s is out.', [NewVersion]), mtInformation, [mrYes, 'Look...'], 'update');
+  FBar.ShowQuestion(Format('Agneta %s is available.', [NewVersion]), mtInformation, [mrYes, 'Update...'], 'update');
 end;
 
 procedure TfrmMain.UpdaterRestart(Sender: TObject; var Allow: boolean);
@@ -1554,7 +1559,7 @@ begin
     begin
       ShowLock;
       if not FUnlockStale then
-        lblLockInfo.Caption := 'The vault file changed meanwhile. Unlock again.';
+        lblLockInfo.Caption := 'The vault file changed while it was opening. Type the master password again.';
       Exit;
     end;
     if Job.Error = '' then
@@ -1566,11 +1571,11 @@ begin
       Exit;
     end;
     if Job.Wrong then
-      WriteLog('Somebody typed a wrong master password.');
+      WriteLog('A wrong master password was typed.');
     lblLockInfo.Caption := Job.Error;
     if Job.Wrong then
-      lblLockInfo.Caption := lblLockInfo.Caption + LineEnding + LineEnding + 'Forgot it? There is no reset, on purpose: nobody else can open the vault either. ' +
-        'Try the ways you usually write it. A phone set up for this computer still unlocks it.' + BoolToStr(btnRecoveryUnlock.Visible, ' So do your recovery words.', '');
+      lblLockInfo.Caption := lblLockInfo.Caption + LineEnding + LineEnding + 'Forgot it? Agneta has no reset, so nobody else can open the vault either. ' +
+        'Try the ways you usually type it. A phone connected to this computer still unlocks it.' + BoolToStr(btnRecoveryUnlock.Visible, ' So do your recovery words.', '');
     edtMaster.SelectAll;
     edtMaster.SetFocus;
   finally
@@ -1598,7 +1603,7 @@ begin
       on E: EVaultLocked do
       begin
         AMessage := E.Message;
-        WriteLog('Somebody typed a wrong master password.');
+        WriteLog('A wrong master password was typed.');
       end;
       on E: Exception do
         AMessage := E.Message;
@@ -1617,7 +1622,7 @@ begin
   if Result then
     Exit;
   AMessage := 'That is not the current master password.';
-  WriteLog('Somebody typed a wrong master password.');
+  WriteLog('A wrong master password was typed.');
 end;
 
 procedure TfrmMain.AfterUnlock;
@@ -1637,7 +1642,7 @@ begin
       FToast.Show('All set. The phone opens Agneta on this computer too.');
   if FVault.IsOldFormat then
     if SaveVault then
-      FToast.Show('Vault converted to the new format. The old file is in vaultbackups.');
+      FToast.Show('Vault converted to the new format. The old file is in the backups folder (Settings, Open the backups folder).');
   FGoodFile := FVault.Seen;
   FUnsaved := False;
   SendSoon(3000);
@@ -1726,7 +1731,7 @@ begin
     Copied := 'from-phone-' + FormatDateTime('yyyymmdd"-"hhnnss', Now);
     ForceDirectories(FVault.BackupDir);
     WriteFileSafely(FVault.BackupDir + Copied, FFromPhone);
-    FBar.Show(Problem + ' It was kept as ' + Copied + ' in vaultbackups.', mtWarning, [], 'merge');
+    FBar.Show(Problem + ' It was kept as ' + Copied + ' in the backups folder (Settings, Open the backups folder).', mtWarning, [], 'merge');
     FFromPeer.Merged := HexToBytes(Sha256Hex(FFromPhone));
     SendTo(FFromPeer, 0);
     FFromPhone := nil;
@@ -1737,6 +1742,51 @@ begin
     on E: Exception do
       FBar.Show('The vault from the phone could not be kept. ' + WithoutFolder(E.Message), mtError, [], 'merge');
   end;
+end;
+
+// A file from the phone that could not be read may hold changes made there, so
+// the phone keeps it: a copy is put aside once, and nothing is sent in its place.
+procedure TfrmMain.SetPhoneFileAside(Peer: TPeer; const Problem: string);
+var
+  Copied, Hash: string;
+begin
+  Hash := Sha256Hex(FFromPhone);
+  Copied := '';
+  if Hash <> FSetAside then
+  try
+    Copied := 'from-phone-' + FormatDateTime('yyyymmdd"-"hhnnss', Now);
+    ForceDirectories(FVault.BackupDir);
+    WriteFileSafely(FVault.BackupDir + Copied, FFromPhone);
+    FSetAside := Hash;
+  except
+    Copied := '';
+  end;
+  FFromPhone := nil;
+  FFromPeer := nil;
+  Peer.Note := Problem + ' Nothing was merged or replaced.';
+  if Copied <> '' then
+    FBar.Show(Peer.Note + ' A copy was kept as ' + Copied + ' in the backups folder (Settings, Open the backups folder). Update Agneta on this computer and on the phone.',
+      mtWarning, [], 'merge');
+  WriteLog(Peer.Note);
+  SendTo(Peer, SyncMinutes * 60000);
+end;
+
+// The phone's file stays where it is and is not fetched again while it is the
+// same one. A password typed for it is of no use anymore.
+procedure TfrmMain.LeavePhoneFile(Peer: TPeer; const Data: TBytes; const Problem, Advice: string);
+begin
+  FFromPhone := nil;
+  FFromPeer := nil;
+  FPhoneMaster := '';
+  Peer.Unread := HexToBytes(Sha256Hex(Data));
+  if Peer.Note <> Problem then
+  begin
+    FBar.Show(Problem + Advice, mtWarning, [], 'merge');
+    WriteLog(Problem);
+  end;
+  Peer.Note := Problem;
+  Peer.UnreadNote := Problem;
+  SendTo(Peer, SyncMinutes * 60000);
 end;
 
 function TfrmMain.CheckPhoneMaster(const APassword: string; out AMessage: string): boolean;
@@ -1766,7 +1816,7 @@ begin
   Dlg := TfrmPasswordInput.Create(nil);
   try
     Dlg.Caption := 'Master password';
-    Dlg.lblTitle.Caption := 'Master password of the vault on the phone';
+    Dlg.lblTitle.Caption := BoolToStr(FKeyChanged, 'Master password from before the new key', 'Master password of the vault on the phone');
     Dlg.btnUnlock.Caption := 'Next';
     Dlg.OnCheck := @CheckPhoneMaster;
     Dlg.PositionNear(Rect(0, 0, 0, 0));
@@ -1825,36 +1875,32 @@ begin
     on EVaultLocked do
     begin
       FAsksMaster := True;
-      FBar.ShowQuestion('The vault on the phone has another master password. Perhaps it was changed on another computer.', mtWarning,
-        [mrYes, 'Type it...', mrNo, 'Replace it'], 'master');
+      // after a new key here the phone's file is the one from before, not one of another computer
+      if FKeyChanged then
+        FBar.ShowQuestion('The vault on the phone is from before this vault got its new key. Type the master password it had then to merge the phone''s changes, ' +
+          'or replace the phone''s vault.', mtWarning, [mrYes, 'Type it...', mrNo, 'Replace the phone''s vault'], 'master')
+      else
+        FBar.ShowQuestion('The vault on the phone has a different master password. It may have been changed on another computer.', mtWarning,
+          [mrYes, 'Type it...', mrNo, 'Replace the phone''s vault'], 'master');
       Exit;
     end;
     on EOtherVault do
     begin
       // neither one is replaced; sync waits until one side is set up again
-      FFromPhone := nil;
-      FFromPeer := nil;
-      Peer.Note := 'The phone holds another vault than this one. Nothing was merged or replaced.';
-      FBar.Show(Peer.Note + ' To use this vault there, forget the phone under Phone in the menu and connect it again.', mtWarning, [], 'merge');
-      WriteLog(Peer.Note);
-      SendTo(Peer, SyncMinutes * 60000);
+      LeavePhoneFile(Peer, Data, 'The phone has a different vault from this one. Nothing was merged or replaced.',
+        ' To use this vault there, forget the phone under Phone in the menu and connect it again.');
       Exit;
     end;
     on ENewerVault do
     begin
       // the phone's file is the better one; it stays, and so does this one
-      FFromPhone := nil;
-      FFromPeer := nil;
-      Peer.Note := 'The phone has a newer Agneta than this computer. Nothing was merged or replaced.';
-      FBar.Show(Peer.Note + ' Update Agneta on this computer, and the two sync again.', mtWarning, [], 'merge');
-      WriteLog(Peer.Note);
-      SendTo(Peer, SyncMinutes * 60000);
+      LeavePhoneFile(Peer, Data, 'The phone has a newer Agneta than this computer. Nothing was merged or replaced.',
+        ' Update Agneta on this computer, and the two sync again.');
       Exit;
     end;
     on E: Exception do
     begin
-      if not KeepPhoneFile('The vault from the phone could not be read. ' + WithoutFolder(E.Message)) then
-        SendTo(Peer, SyncMinutes * 60000);
+      SetPhoneFileAside(Peer, 'The vault from the phone could not be read. ' + WithoutFolder(E.Message));
       Exit;
     end;
   end;
@@ -1884,7 +1930,7 @@ begin
   if IsChanged then
   begin
     WriteLog('Changes from ' + Peer.Phone.Name + ' were merged.');
-    FToast.Show('Changes from ' + Peer.Phone.Name + ' are in.');
+    FToast.Show('Changes from ' + Peer.Phone.Name + ' were merged.');
     GetIcons;
   end;
   if not PeerReady(Peer) then
@@ -1944,7 +1990,8 @@ begin
   else if FPhones.AnyNear(Peer) then
     Exit;
   WriteLog('Locking: ' + Reason + '.');
-  FToast.Show('Locked: ' + Reason + '.');
+  // the figure after the comma is for the log
+  FToast.Show('Locked: ' + Copy(Reason, 1, Pos(',', Reason + ',') - 1) + '.');
   LockSoon;
 end;
 
@@ -2027,7 +2074,7 @@ begin
   end
   else if FAppJob.Sent then
   begin
-    Peer.AppNote := Format('Version %s is on %s. Install it there: tap the message of Agneta.', [FAppVersion, Peer.Phone.Name]);
+    Peer.AppNote := Format('Version %s was sent to %s. On the phone, tap Agneta''s notification to install it.', [FAppVersion, Peer.Phone.Name]);
     WriteLog(Format('Version %s of the app was sent to %s.', [FAppVersion, Peer.Phone.Name]));
     // the next call tells whether it was installed
     SendTo(Peer, 60000);
@@ -2094,7 +2141,7 @@ begin
       FSendStarted := GetTickCount64;
       FSendText := FVault.RevisionText;
       FSendTo := Peer;
-      FSending := TSendJob.Create(Peer.Phone, Data, Peer.Merged, AttachmentFiles, FVault.AttachmentDir);
+      FSending := TSendJob.Create(Peer.Phone, Data, Peer.Merged, AttachmentFiles, FVault.AttachmentDir, Peer.Unread);
     end
     else
       Peer.Note := 'The vault file changed on disk. Lock and unlock Agneta first.';
@@ -2135,6 +2182,12 @@ begin
       WriteLog(FSending.Problem);
     Peer.Note := FSending.Problem;
   end
+  else if FSending.Outcome = deUnread then
+  begin
+    // as before: the note is the one from then, and nothing is logged again
+    Peer.Note := Peer.UnreadNote;
+    SendTo(Peer, SyncMinutes * 60000);
+  end
   else
   begin
     if Peer.Note <> '' then
@@ -2143,7 +2196,7 @@ begin
     if FSending.Outcome = deSent then
       WriteLog(Format('%s went to %s in %.1f seconds.', [FSendText, Peer.Phone.Name, (GetTickCount64 - FSendStarted) / 1000]));
     if FSending.FilesSent + FSending.FilesGot > 0 then
-      WriteLog(Format('Files of attachments: %d went to the phone, %d came from it.', [FSending.FilesSent, FSending.FilesGot]));
+      WriteLog(Format('Attached files: %d went to the phone, %d came from it.', [FSending.FilesSent, FSending.FilesGot]));
     if FSending.FilesProblem <> '' then
       Diag('Phone: the files did not go: ' + FSending.FilesProblem);
     case FSending.Outcome of
@@ -2383,7 +2436,7 @@ begin
   // Changes on the screen are kept, as nobody may be there to ask. It locks
   // even when they cannot be saved.
   if FEdited and not StoreEntry(True) then
-    FBar.Show('The last changes could not be saved. They come back with the next unlock, unless Agneta is quit before.', mtWarning, [], 'draft');
+    FBar.Show('The last changes could not be saved. They are kept until you unlock again; do not quit Agneta before that.', mtWarning, [], 'draft');
   FPictures.Stop;
   if FPictures.Unsaved then
     SaveVault;
@@ -2623,7 +2676,7 @@ begin
     FEye.MarkOwnWrite(FVaultFile);
     Diag('Set up from a saved copy of the vault.');
     ShowLock;
-    lblLockInfo.Caption := 'Your passwords are here. Type the master password to open them. ' + 'Attachments are not in a copy from the phone.';
+    lblLockInfo.Caption := 'Your passwords are here. Type the master password to open them. ' + 'Attached files are not in a copy from the phone.';
   except
     on E: Exception do
       Ask('Saved copy', 'The vault could not be put in place. ' + WithoutFolder(E.Message), mtError, [mrOk]);
@@ -2673,13 +2726,13 @@ begin
     Exit;
   WriteLog('The master password was changed.');
   if HadKeys then
-    Ask('Master password changed', 'The vault has a new key, so the security keys do not open it any more. ' + 'Add them again in the settings, under Security keys.',
+    Ask('Master password changed', 'The vault has a new key, so the security keys no longer open it. ' + 'Add them again in the settings, under Security keys.',
       mtInformation, [mrOk, 'OK']);
   if HadPhone then
     ResetPhones;
   if HadWords then
   begin
-    if Ask('Master password changed', 'The vault has a new key, and the recovery words do not open it any more. Make new ones now?' +
+    if Ask('Master password changed', 'The vault has a new key, and the recovery words no longer open it. Make new ones now?' +
       BoolToStr(HadPhone, LineEnding + LineEnding + 'Connect the phone again too, and it tells your other computers.', ''), mtInformation,
       [mrYes, 'Make new words', mrNo, 'Later']) = mrYes then
       MakeWords(False);
@@ -2773,8 +2826,8 @@ begin
   else
   begin
     Answer := Ask('Recovery words', Format('This vault has recovery words, made on %s.', [DateToStr(RecoveryWordsMade(FVault.Lock))]) +
-      LineEnding + LineEnding + 'Make new ones when you are not sure the paper is safe any more. Without them, only the master password and the phone open the vault.',
-      mtInformation, [mrYes, 'Make new ones', mrNo, 'Take them away', mrCancel, 'Close']);
+      LineEnding + LineEnding + 'Make new ones when you are no longer sure the paper is safe. Without them, only the master password and the phone open the vault.',
+      mtInformation, [mrYes, 'Make new ones', mrNo, 'Remove them', mrCancel, 'Close']);
     if (Answer <> mrYes) and (Answer <> mrNo) then
       Exit;
     Removing := Answer = mrNo;
@@ -2783,7 +2836,8 @@ begin
     Exit;
   Seen := HadWords and (Ask('Recovery words', 'Could someone have seen the old words?' + LineEnding + LineEnding +
     'If so, the vault gets a new key as well. Otherwise the old words, with any older copy of the vault such as a backup, ' +
-    'would still lead to the key of this one. The phone has to be connected again after that.', mtConfirmation, [mrNo, 'No', mrYes, 'Maybe, give it a new key']) = mrYes);
+    'would still lead to the key of this one. The phone has to be connected again after that.', mtConfirmation, [mrNo, 'No, nobody saw them',
+    mrYes, 'Maybe, make a new key']) = mrYes);
   if Seen and not NewVaultKey(Password) then
     Exit;
   if not Removing then
@@ -2795,8 +2849,8 @@ begin
   RemoveRecoveryWords(Lock);
   if not SaveLock(Lock) then
     Exit;
-  WriteLog('The recovery words were taken away.');
-  FToast.Show('The recovery words do not open the vault any more.' + BoolToStr(Seen, ' Connect the phone again.', ''));
+  WriteLog('The recovery words were removed.');
+  FToast.Show('The recovery words no longer open the vault.' + BoolToStr(Seen, ' Connect the phone again.', ''));
 end;
 
 function TfrmMain.CheckWords(const Typed: string; out AMessage: string): boolean;
@@ -2811,7 +2865,7 @@ begin
     Index := RecoveryKeyIndex(FRecovered.LockInFile);
     if Index < 0 then
     begin
-      AMessage := 'This vault has no recovery words any more.';
+      AMessage := 'This vault no longer has recovery words.';
       Exit;
     end;
     FRecovered.LoadWithKey(Index, RecoverySecret(Entropy));
@@ -2820,7 +2874,7 @@ begin
     on EVaultLocked do
     begin
       AMessage := 'These words do not open this vault. They may be older ones that were replaced.';
-      WriteLog('Somebody typed recovery words that do not open the vault.');
+      WriteLog('Recovery words that do not open the vault were typed.');
     end;
     on E: Exception do
       AMessage := WithoutFolder(E.Message);
@@ -2844,7 +2898,7 @@ begin
     WriteLog('Opened with the recovery words.');
     if not AskNewMaster(Password) then
     begin
-      lblLockInfo.Caption := 'The vault stays locked: it needs a new master password after the recovery words.';
+      lblLockInfo.Caption := 'The vault stays locked until you set a new master password. Use the recovery words again to do that.';
       Exit;
     end;
     FVault.TakeFrom(FRecovered);
@@ -2856,7 +2910,7 @@ begin
     WriteLog('The master password was changed after the recovery words.');
     if HadPhone then
       ResetPhones;
-    Ask('New master password', 'The vault has a new master password and a new key. The recovery words do not open it any more: ' +
+    Ask('New master password', 'The vault has a new master password and a new key. The recovery words no longer open it: ' +
       'make new ones in the settings, under Recovery words, and destroy the old paper.' + BoolToStr(HadPhone, LineEnding + LineEnding +
       'Connect the phone again too.', ''), mtInformation, [mrOk]);
   finally
@@ -2888,6 +2942,7 @@ begin
     FPhoneWin.btnUpdate.OnClick := @SendAppSoon;
     FPhoneWin.btnConnect.OnClick := @ConnectPhone;
     FPhoneWin.btnForget.OnClick := @ShutOutPhone;
+    FPhoneWin.btnRename.OnClick := @RenamePhone;
     FPhoneWin.btnSync.OnClick := @SyncNow;
     FPhoneWin.chkUnlocks.Checked := FPhoneUnlocks;
     FPhoneWin.chkSyncs.Checked := FPhoneSyncs;
@@ -2949,13 +3004,13 @@ begin
   if (FAppJob <> nil) and (FAppTo = Peer) then
   begin
     if FAppJob.Percent = 0 then
-      FPhoneWin.lblApp.Caption := 'Calling the phone...'
+      FPhoneWin.lblApp.Caption := 'Connecting to the phone...'
     else
-      FPhoneWin.lblApp.Caption := Format('Sending version %s to the phone: %d%%. This window can be closed; it goes on, and the status bar shows it.',
+      FPhoneWin.lblApp.Caption := Format('Sending version %s to the phone: %d%%. You can close this window; the status bar shows the progress.',
         [FAppVersion, FAppJob.Percent]);
   end
   else if (FAppTo <> nil) and (FAppTo = Peer) then
-    FPhoneWin.lblApp.Caption := 'Calling the phone...'
+    FPhoneWin.lblApp.Caption := 'Connecting to the phone...'
   else if IsOld and (Peer.AppNote <> '') then
     FPhoneWin.lblApp.Caption := Peer.AppNote;
   FPhoneWin.btnUpdate.Enabled := FAppTo = nil;
@@ -2964,9 +3019,9 @@ begin
   if Ready then
     FPhoneWin.lblPhone.Caption := Format('%s is connected.', [Peer.Phone.Name])
   else if Peer <> nil then
-    FPhoneWin.lblPhone.Caption := Peer.Phone.Name + ' does not open this vault any more. Connect it again.'
+    FPhoneWin.lblPhone.Caption := Peer.Phone.Name + ' no longer opens this vault. Connect it again.'
   else if VaultHasPhone then
-    FPhoneWin.lblPhone.Caption := 'A phone opens this vault, but this computer does not know how to call it. Connect it again.'
+    FPhoneWin.lblPhone.Caption := 'A phone can open this vault, but it was not connected from this computer. Connect it here too.'
   else if BluetoothWorks then
     FPhoneWin.lblPhone.Caption := 'No phone yet.'
   else
@@ -2975,27 +3030,27 @@ begin
   FPhoneWin.btnConnect.Enabled := BluetoothWorks;
 
   if not FPhoneSyncs then
-    Sync := 'Off. Each keeps its own changes.'
+    Sync := 'Off. The phone and the computer each keep their own changes.'
   else if (FSending <> nil) and (FSendTo = Peer) then
-    Sync := 'Calling the phone...'
+    Sync := 'Connecting to the phone...'
   else if (FFromPhone <> nil) and (FFromPeer = Peer) then
-    Sync := BoolToStr(FAsksMaster, 'The vault on the phone has another master password.', 'Changes from the phone wait until the list is open here.')
+    Sync := BoolToStr(FAsksMaster, 'The vault on the phone has a different master password.', 'Changes from the phone come in when you go back to the list.')
   else if Peer <> nil then
   begin
     if Peer.LastSync > 0 then
-      Sync := Format('Last in sync %s.', [TimeAgo(Peer.LastSync, Now)])
+      Sync := Format('Last synced %s.', [TimeAgo(Peer.LastSync, Now)])
     else
-      Sync := 'Not in sync yet.';
+      Sync := 'Not synced yet.';
     if Peer.Note <> '' then
       Sync := Sync + ' ' + Peer.Note;
   end;
   if (Peer <> nil) and Peer.IsNear then
     Sync := Sync + ' The phone is near.';
   if not Ready then
-    Sync := 'They go to the phone once it is connected.';
+    Sync := 'Passwords go to the phone once it is connected.';
   FPhoneWin.lblSync.Caption := Sync;
   FPhoneWin.btnSync.Enabled := FPhoneSyncs and (FSending = nil) and (FFromPhone = nil) and (FAppTo = nil);
-  FPhoneWin.ShowParts(Ready, (Peer <> nil) or VaultHasPhone, IsOld);
+  FPhoneWin.ShowParts(FPhones.Count > 0, Ready, (Peer <> nil) or VaultHasPhone, Peer <> nil, IsOld);
 end;
 
 // Says once that there is a newer app for the phone.
@@ -3039,6 +3094,7 @@ begin
   StopCalls;
   DropPhoneChanges;
   WipePhoneSecret;
+  FKeyChanged := True;
   for I := 0 to FPhones.Count - 1 do
     FPhones[I].StartOver;
   ShowPhone;
@@ -3130,8 +3186,8 @@ begin
     PhoneName := Peer.Phone.Name;
     Answer := Ask('Forget ' + PhoneName, 'Do you still have ' + PhoneName + ' yourself? Then it is only disconnected, and nothing else changes.' +
       LineEnding + LineEnding + 'If it is lost or somebody else has it, the vault gets a new key. Other phones, security keys and recovery words have to be set up again after that.'
-      + LineEnding + LineEnding + 'Passwords it already has stay on it until they are removed there.', mtConfirmation, [mrNo, 'I have it',
-      mrYes, 'It is gone', mrCancel, 'Cancel']);
+      + LineEnding + LineEnding + 'Passwords it already has stay on it until they are removed there.', mtConfirmation,
+      [mrNo, 'I still have it', mrYes, 'It is lost or stolen', mrCancel, 'Cancel']);
   end;
   if (Answer <> mrYes) and (Answer <> mrNo) then
     Exit;
@@ -3160,6 +3216,7 @@ begin
     // the phone that opened the vault this time can stay
     if KeepPhoneKey then
       SaveVault;
+    FKeyChanged := True;
     for I := 0 to FPhones.Count - 1 do
       if not PeerReady(FPhones[I]) then
       begin
@@ -3172,6 +3229,36 @@ begin
   FToast.Show(UpperCase(PhoneName[1]) + Copy(PhoneName, 2, MaxInt) + ' no longer opens the vault.' + BoolToStr(Others > 0, ' Connect your other phones again.', ''));
 end;
 
+// The name is kept on this computer only; the phone and the vault do not have it.
+procedure TfrmMain.RenamePhone(Sender: TObject);
+var
+  Peer: TPeer;
+  NewName: string;
+  Asked: boolean;
+begin
+  Peer := PickedPeer;
+  if Peer = nil then
+    Exit;
+  NewName := Peer.Phone.Name;
+  Inc(FDialogs);
+  try
+    Asked := InputQuery('Rename the phone', 'The name of this phone on this computer:', NewName);
+  finally
+    Dec(FDialogs);
+  end;
+  // Agneta may have locked meanwhile
+  if not Asked or FLocked or FLockDue or (Trim(NewName) = '') or (FPhones.Find(Peer.Phone.ID) <> Peer) then
+    Exit;
+  try
+    FPhones.Rename(Peer, Trim(NewName));
+  except
+    on E: Exception do
+      FBar.Show('The name could not be saved. ' + WithoutFolder(E.Message), mtError, [], 'phone');
+  end;
+  ShowPhone;
+  ShowStatus;
+end;
+
 procedure TfrmMain.VaultFileChanged(Sender: TObject; const FileName: string; Change: TFileEyeChange);
 begin
   // locked, the next unlock reads the file anyway
@@ -3181,8 +3268,9 @@ end;
 
 procedure TfrmMain.AskReload;
 begin
-  FBar.ShowQuestion('The vault file changed on disk, by a sync or another copy of Agneta. ' + 'Load it, or keep what is here?', mtWarning,
-    [mrYes, 'Load it', mrNo, 'Keep mine'], 'reload');
+  FBar.ShowQuestion('The vault file was changed by another program, such as a file sync service or a second Agneta. ' +
+    'Load the changed file, or keep what is open here?', mtWarning,
+    [mrYes, 'Load the file', mrNo, 'Keep mine'], 'reload');
 end;
 
 // The page above ends where the messages begin. They cover the status line.
@@ -3240,7 +3328,7 @@ begin
     // the other file goes to the backups
     FVault.AllowOverwrite;
     if SaveVault then
-      FToast.Show('Yours was kept. The other file is in vaultbackups.');
+      FToast.Show('Yours was kept. The other file is in the backups folder (Settings, Open the backups folder).');
   end;
   if Answer <> mrYes then
     Exit;
@@ -3337,7 +3425,7 @@ begin
     else if FVault.LiveCount > 0 then
     begin
       Answer := Ask('Import', Format('The vault already has %d entries.', [FVault.LiveCount]) + LineEnding + LineEnding +
-        'Add: what is already there in full is not added twice.' + LineEnding + Format('Replace: the present entries go to the deleted ones, where they stay for %d days.',
+        'Add: what is already there in full is not added twice.' + LineEnding + Format('Replace: the entries that are here now go to the trash, where they stay for %d days.',
         [TrashDays]), mtConfirmation, [mrYes, 'Add', mrNo, 'Replace', mrCancel]);
       if not (Answer in [mrYes, mrNo]) then
         Exit;
@@ -3351,7 +3439,7 @@ begin
     Screen.Cursor := crHourGlass;
     Before := FVault.LiveCount;
     Added := Import.AddTo(FVault, Before > 0);
-    WriteLog(Format('Import of %s.', [FileName]));
+    WriteLog(Format('Import of %s.', [ExtractFileName(FileName)]));
     if not SaveVault then
     begin
       // back to what was there, as if nothing had been read
@@ -3378,9 +3466,9 @@ begin
     else
     begin
       Report := Format('Logins in the export: %d. Notes: %d. Added: %d.', [Import.Count - Import.NoteCount, Import.NoteCount, Added]) +
-        BoolToStr(Import.Turned > 0, Format(' Of the notes, %d were bank cards or addresses and are bank cards and people now.', [Import.Turned]), '') +
+        BoolToStr(Import.Turned > 0, Format(' %d of the notes were bank cards or addresses. They are now bank card and person entries.', [Import.Turned]), '') +
         LineEnding + LineEnding + 'The saved vault was read back and every field matches the export.' + LineEnding + LineEnding +
-        'The CSV holds all passwords in plain text: delete it once you are done. ' + 'Attachments are not in it; save them from LastPass and attach them here.';
+        'The CSV file holds every password unencrypted. Delete it now, and empty the trash. ' + 'Attached files are not in it; save them from LastPass and attach them here.';
       if Import.Warnings.Count > 0 then
         Report := Report + LineEnding + LineEnding + 'Worth a look, because the rows are unusual:' + LineEnding + Import.Warnings.Text;
       Ask('Import', Report, mtInformation, [mrOk]);
@@ -3475,9 +3563,9 @@ begin
     FBar.Hide('export');
     Report := Format('Entries written: %d. The file was read back and every one matches the vault.', [FVault.LiveCount]) + LineEnding + LineEnding + Target;
     if Exporter.Folder <> '' then
-      Report := Report + LineEnding + LineEnding + Format('Attachments: %d, in %s', [Exporter.Files.Count, Exporter.Folder]);
+      Report := Report + LineEnding + LineEnding + Format('Attached files: %d, in %s', [Exporter.Files.Count, Exporter.Folder]);
     if Exporter.Problems.Count > 0 then
-      Report := Report + LineEnding + LineEnding + 'These attachments could not be opened and are missing:' + LineEnding + Trim(Exporter.Problems.Text);
+      Report := Report + LineEnding + LineEnding + 'These attached files could not be opened and are missing:' + LineEnding + Trim(Exporter.Problems.Text);
     Report := Report + LineEnding + LineEnding + 'All passwords are readable in there. Delete it once the other program has it.';
     if Exporter.Problems.Count > 0 then
       Ask('Export', Report, mtWarning, [mrOk])
@@ -3961,7 +4049,7 @@ begin
   grdTrash.Visible := Length(FTrash) > 0;
   pnlTrashEmpty.Visible := Length(FTrash) = 0;
   btnEmptyTrash.Enabled := Length(FTrash) > 0;
-  lblTrashInfo.Caption := Format('Entries in the trash stay here for %d days.', [TrashDays]);
+  lblTrashInfo.Caption := Format('Entries in the trash are deleted for good after %d days.', [TrashDays]);
   imgTrash.ImageIndex := IfThen(Length(FTrash) > 0, icTrashFull, icTrashEmpty);
   ShowPicked;
 end;
@@ -4121,7 +4209,7 @@ begin
     for I := 0 to High(FPicked) do
       if FPicked[I] then
         What := Format('"%s" is', [FTrash[I].Title]);
-  if Ask(ATitle, What + ' removed from the vault. That cannot be undone here.' + LineEnding + LineEnding +
+  if Ask(ATitle, What + ' removed from the vault. This cannot be undone.' + LineEnding + LineEnding +
     Format('Backups from before still have the contents: the last %d, and one for each of the last %d days.', [BackupsKept, BackupDays]),
     mtWarning, [mrYes, AButton, mrCancel]) = mrYes then
     ChangePicked(True);
@@ -4755,8 +4843,8 @@ var
 begin
   lstFiles.Clear;
   for I := 0 to High(FEntry.Attachments) do
-    lstFiles.Items.Add(Format('%s  (%.0n KB)', [FEntry.Attachments[I].Name, FEntry.Attachments[I].Size / 1024]));
-  lblFiles.Caption := BoolToStr(lstFiles.Count > 0, 'Attachments', 'Attachments: drop files here');
+    lstFiles.Items.Add(Format('%s  (%s)', [FEntry.Attachments[I].Name, FileSizeText(FEntry.Attachments[I].Size)]));
+  lblFiles.Caption := BoolToStr(lstFiles.Count > 0, 'Files', 'Files: drop files here');
   lstFiles.Visible := lstFiles.Count > 0;
   btnFilesView.Visible := lstFiles.Count > 1;
   btnFileRemove.Visible := lstFiles.Count > 0;
@@ -4805,9 +4893,9 @@ begin
     // from the menu of the file manager, the question about the originals follows
     if FToAdd <> nil then
     else if Length(Added) = 1 then
-      FToast.Show('Attached. The file it came from is still where it was.')
+      FToast.Show('Attached. The original is still where it was.')
     else
-      FToast.Show(Format('%d files attached. They are still where they were, too.', [Length(Added)]));
+      FToast.Show(Format('%d files attached. The originals are still where they were.', [Length(Added)]));
   end;
   ShowFiles;
 end;
@@ -4826,7 +4914,7 @@ begin
     What := '"' + ExtractFileName(FToAdd[0]) + '" is'
   else
     What := Format('%d files are', [Length(FToAdd)]);
-  FBar.ShowQuestion(What + ' ready to go into the vault. Open an entry to add it there, or make a new one.', mtInformation,
+  FBar.ShowQuestion(What + ' ready to go into the vault. Open an entry to add ' + BoolToStr(Length(FToAdd) = 1, 'it', 'them') + ' there, or make a new entry.', mtInformation,
     [mrYes, 'New entry', mrCancel, 'Cancel'], 'add');
   // an entry that is open already is asked about at once
   if (Screens.PageIndex = pgEntry.PageIndex) and (FEntry <> nil) and not FIsNew and (FEntry.Deleted = '') then
@@ -5106,7 +5194,7 @@ begin
   {$IFNDEF LINUX}
   Message := Message + ' Until then the copy is on this computer''s disk, not encrypted.';
   {$ENDIF}
-  if Ask('Open with the system', Message, mtConfirmation, [mrYes, 'Open', mrCancel, 'Cancel']) <> mrYes then
+  if Ask('Open with another program', Message, mtConfirmation, [mrYes, 'Open', mrCancel, 'Cancel']) <> mrYes then
     Exit;
   if FEntry = nil then
     Exit;
@@ -5125,10 +5213,10 @@ begin
         FOpenedFiles := TStringList.Create;
       FOpenedFiles.Add(Folder + FileName);
       if not OpenDocument(Folder + FileName) then
-        Ask('Open with the system', 'No program on this computer opens this kind of file. Save it instead.', mtInformation, [mrOk, 'OK']);
+        Ask('Open with another program', 'No program on this computer opens this kind of file. Save it instead.', mtInformation, [mrOk, 'OK']);
     except
       on E: Exception do
-        Ask('Open with the system', E.Message, mtError, [mrOk, 'OK']);
+        Ask('Open with another program', E.Message, mtError, [mrOk, 'OK']);
     end;
   finally
     if Data <> nil then
@@ -5211,7 +5299,7 @@ var
 begin
   if (Index < 0) or (Index > High(FEntry.Attachments)) then
     Exit;
-  if Ask('Attachment', Format('Delete "%s" from this entry?', [FEntry.Attachments[Index].Name]), mtConfirmation, [mrYes, 'Delete', mrCancel]) <> mrYes then
+  if Ask('File', Format('Remove "%s" from this entry?', [FEntry.Attachments[Index].Name]), mtConfirmation, [mrYes, 'Remove', mrCancel]) <> mrYes then
     Exit;
   Attachment := FEntry.Attachments[Index];
   WasEdited := FEdited;
@@ -5681,7 +5769,7 @@ begin
     if Known > 0 then
       FToast.Show('That is here already.')
     else if Skipped > 0 then
-      FToast.Show('This kind of code is not one Agneta can make.')
+      FToast.Show('Agneta cannot make this kind of code.')
     else
       FToast.Show('No QR code for one-time codes was seen. It has to be on the screen, uncovered.');
     Exit;
@@ -5721,7 +5809,7 @@ begin
   if Length(FAudit) = 0 then
     lblAuditInfo.Caption := 'No password needs attention.'
   else
-    lblAuditInfo.Caption := Format('%d passwords deserve a change, the most pressing first. ' + 'Imported passwords have no known age, as the export has no dates.',
+    lblAuditInfo.Caption := Format('%d passwords should be changed, the most urgent first. ' + 'Imported passwords have no known age, as the export has no dates.',
       [Length(FAudit)]);
   ShowPage(pgAudit);
 end;
@@ -5783,7 +5871,7 @@ begin
     // from a stick: start when it goes in; files cannot open with a program
     // that is gone when the stick is
     if RunsFromStick then
-      chkAutostart.Caption := 'Start when this USB stick goes in, in the tray';
+      chkAutostart.Caption := 'Start Agneta when this USB stick is plugged in, in the tray';
     chkAssociate.Visible := not RunsFromStick;
     chkFileMenu.Checked := FileMenu.GetStatus in [fasFullyRegistered, fasPartiallyRegistered];
     chkKeyAtOnce.Visible := SecurityKeyCount(FVault.Lock) > 0;
@@ -5828,11 +5916,11 @@ begin
       FBar.Show(Settings, mtInformation, [], 'autostart');
     Exit;
   end;
-  if Ask('Start from the stick', 'This desktop does not open USB sticks by itself, so Agneta cannot start when this one goes in. ' +
-    'Let the desktop open sticks when they go in?', mtConfirmation, [mrYes, 'Open sticks', mrCancel]) <> mrYes then
+  if Ask('Start from the stick', 'This desktop does not open USB sticks by itself, so Agneta cannot start when this one is plugged in. ' +
+    'Turn on automatic mounting of USB sticks?', mtConfirmation, [mrYes, 'Turn it on', mrCancel]) <> mrYes then
     Exit;
   if not LetSticksMount then
-    FBar.Show('The desktop did not take the change. Look in its settings for removable drives, "mount automatically".', mtWarning, [], 'autostart');
+    FBar.Show('The setting could not be changed. Look in the desktop''s settings for removable drives, "mount automatically".', mtWarning, [], 'autostart');
 end;
 
 procedure TfrmMain.chkAssociateClick(Sender: TObject);
@@ -5920,7 +6008,7 @@ begin
   if FDraft <> nil then
   begin
     // they belong to this vault and would be lost in another
-    FBar.Show('This vault has changes that are not saved yet. Unlock it once more before opening another.', mtWarning, [], 'draft');
+    FBar.Show('This vault has unsaved changes. Unlock it and let it save before you open another vault.', mtWarning, [], 'draft');
     Exit;
   end;
   StopCalls;
@@ -5985,7 +6073,7 @@ begin
   Add(keyNewPassword, hkNewPassword);
   Add(keyTypeNew, hkTypeNew);
   if Failed = '' then
-    lblHotkeyInfo.Caption := 'Click a box and press the keys. Backspace takes a hotkey away.'
+    lblHotkeyInfo.Caption := 'Click a box and press the keys. Backspace clears a hotkey.'
   else
     lblHotkeyInfo.Caption := 'Not available: ' + Trim(Failed);
 end;
@@ -6017,7 +6105,7 @@ begin
     Exit;
   if ActiveWindow.ProcessID <> FFoundIn then
   begin
-    FToast.Show('That is not the program the login was looked up for, so nothing was typed.');
+    FToast.Show('That is not the program the login was looked up for, so nothing was typed. Click the box and try again.');
     Exit;
   end;
   Sleep(250);  // the hotkey's own modifiers have to come up first
@@ -6344,8 +6432,8 @@ begin
   FBrowserTold := True;
   BrowsersFound(AllSet);
   if AllSet then
-    FBar.ShowQuestion('The browser was started without the setting Agneta needs, so no logins are offered in it. Restarting it fixes that.', mtWarning,
-      [mrRetry, 'Restart it...', mrNo, 'Not now'], 'browser')
+    FBar.ShowQuestion('The browser was started without the option Agneta needs, so no logins are offered in it.', mtWarning,
+      [mrRetry, 'Restart the browser...', mrNo, 'Not now'], 'browser')
   else
     FBar.ShowQuestion('The browser is not set up for Agneta yet, so no logins are offered in it.', mtWarning,
       [mrYes, 'Set it up', mrNo, 'Not now'], 'browser');
@@ -6635,7 +6723,7 @@ begin
     Heading := 'No login saved for ' + Heading;
     for Entry in FVault.Entries do
       if (Entry.Deleted = '') and LostEncryption(Field.URL, Entry[efURL]) and (SiteScore(Host, HostOf(Entry[efURL])) > 0) then
-        Heading := 'Not encrypted: nothing offered';
+        Heading := 'Not encrypted, so no login is offered';
   end
   else
   begin
@@ -7014,7 +7102,7 @@ begin
     else if (Arrived >= 0) and (Arrived <> UTF8Length(New)) then
     begin
       Result := False;
-      FToast.Show(Format('The box took %d of %d characters. Choose a shorter password.', [Arrived, UTF8Length(New)]));
+      FToast.Show(Format('The site''s box took only %d of %d characters. Make a password of %d characters or fewer.', [Arrived, UTF8Length(New), Arrived]));
     end
     else if Login.Again.Path <> '' then
       FTyper.FillBox(FField, FFieldWindow, Login, Login.Again, New, Arrived);
@@ -7295,7 +7383,7 @@ begin
     FShelf.Drop(Host);
 end;
 
-// The sites that "Not for this site" was chosen for.
+// The sites that "Never for this site" was chosen for.
 procedure TfrmMain.btnQuietSitesClick(Sender: TObject);
 var
   Sites: TStringArray;
@@ -7307,17 +7395,17 @@ begin
   Sites := FVault.QuietSites;
   if Sites = nil then
   begin
-    Ask('Sites not asked about', 'Agneta asks about every site. "Not for this site", in the window that offers to save a login, puts a site here.', mtInformation, [mrOk]);
+    Ask('Sites Agneta skips', 'Agneta skips no site. "Never for this site", in the window that offers to save a login, puts a site here.', mtInformation, [mrOk]);
     Exit;
   end;
-  if Ask('Sites not asked about', 'Agneta offers no logins at these sites and does not ask to save one:' + LineEnding + LineEnding +
+  if Ask('Sites Agneta skips', 'Agneta offers no logins at these sites and does not ask to save one:' + LineEnding + LineEnding +
     string.Join(LineEnding, Sites), mtInformation, [mrCancel, 'Close', mrYes, 'Ask about all of them again']) <> mrYes then
     Exit;
   for Site in Sites do
     FVault.SetQuietSite(Site, False);
   WasUnsaved := FUnsaved;
   if SaveVault then
-    FToast.Show('Agneta asks about every site again.')
+    FToast.Show('No site is skipped anymore.')
   else
     FUnsaved := WasUnsaved;
 end;
@@ -7398,7 +7486,7 @@ begin
     $34: Words := 'Three wrong PINs in a row. Unplug the key, plug it in again and try once more.';
     $27: Words := 'The key was not touched in time.';
     else
-      Words := 'The security key said no: ' + AError;
+      Words := AError;
   end;
   Ask(ATitle, Words, mtWarning, [mrOk, 'OK']);
 end;
@@ -7417,12 +7505,12 @@ begin
   if Count = 0 then
     Answer := Ask('Security keys', 'A security key such as a YubiKey can open the vault too, instead of the master password. ' +
       'The key stays with you; whoever has the vault file and not the key still needs the password.' + LineEnding + LineEnding +
-      'Add two keys and keep the second one safe somewhere else: a key that is lost or reset opens nothing any more. ' +
-      'The master password keeps working either way.', mtInformation, [mrYes, 'Add a key', mrRetry, 'Change the key''s PIN', mrCancel, 'Not now'])
+      'Add two keys and keep the second one safe somewhere else: a key that is lost or reset no longer opens anything. ' +
+      'The master password keeps working either way.', mtInformation, [mrYes, 'Add a key', mrRetry, 'Change a key''s PIN', mrCancel, 'Not now'])
   else
     Answer := Ask('Security keys', BoolToStr(Count = 1, 'One security key opens this vault.', Format('%d security keys open this vault.', [Count])) +
       LineEnding + LineEnding + 'To shut a lost key out, the vault gets a new key; then the phone and every security key have to be added again.',
-      mtInformation, [mrYes, 'Add a key', mrRetry, 'Change the key''s PIN', mrNo, 'Shut all keys out', mrCancel, 'Close']);
+      mtInformation, [mrYes, 'Add a key', mrRetry, 'Change a key''s PIN', mrNo, 'Remove all keys', mrCancel, 'Close']);
   if Answer = mrNo then
   begin
     if not AskCurrentMaster(Password) then
@@ -7430,8 +7518,8 @@ begin
     HadPhone := PhoneReady;
     if not NewVaultKey(Password) then
       Exit;
-    WriteLog('All security keys were shut out.');
-    FToast.Show('No security key opens the vault any more.' + BoolToStr(HadPhone, ' Connect the phone again.', ''));
+    WriteLog('All security keys were removed.');
+    FToast.Show('No security key opens the vault anymore.' + BoolToStr(HadPhone, ' Connect the phone again.', ''));
     Exit;
   end;
   if Answer = mrRetry then
@@ -7522,9 +7610,9 @@ begin
     if Info.HasPin and AnyKeyWantsPin(FKeyLock) and not AskKeyPin(Line, FKeyPin) then
       Exit;
     FKeyIndex := -1;
-    if not RunWithTouch('Unlock with the security key', Line, @KeyWorkFind, Err, Status) then
+    if not RunWithTouch('Unlock with your security key', Line, @KeyWorkFind, Err, Status) then
     begin
-      KeyTrouble('Unlock with the security key', Err, Status);
+      KeyTrouble('Unlock with your security key', Err, Status);
       Exit;
     end;
     if FKeyIndex < 0 then

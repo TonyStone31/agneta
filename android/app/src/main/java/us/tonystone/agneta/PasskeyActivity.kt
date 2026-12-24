@@ -53,7 +53,7 @@ class PasskeyActivity : OpenActivity() {
                 "create" -> create()
                 else -> finish()
             }
-        }.onFailure { fail(it.message ?: "It did not work.") }
+        }.onFailure { fail(it.message ?: "That did not work. Try again.") }
     }
 
     private fun finishWith(result: Intent) {
@@ -70,16 +70,16 @@ class PasskeyActivity : OpenActivity() {
     /** The vault was locked when Android asked what fits. */
     private fun offer() {
         val request = intent.getParcelableExtra(CredentialProviderService.EXTRA_BEGIN_GET_CREDENTIAL_REQUEST, BeginGetCredentialRequest::class.java)
-            ?: return fail("Android sent no request.")
+            ?: return fail("The passkey request was empty. Try again from the site.")
         finishWith(Intent().putExtra(CredentialProviderService.EXTRA_BEGIN_GET_CREDENTIAL_RESPONSE, PasskeyService.offers(this, request)))
     }
 
     private fun signIn() {
         val request = intent.getParcelableExtra(CredentialProviderService.EXTRA_GET_CREDENTIAL_REQUEST, GetCredentialRequest::class.java)
-            ?: return fail("Android sent no request.")
-        val option = request.credentialOptions.firstOrNull { it.type == Passkeys.TYPE } ?: return fail("Android asked for no passkey.")
+            ?: return fail("The passkey request was empty. Try again from the site.")
+        val option = request.credentialOptions.firstOrNull { it.type == Passkeys.TYPE } ?: return fail("The passkey request was empty. Try again from the site.")
         val asker = Passkeys.askerOf(this, request.callingAppInfo) ?: return fail("Agneta does not know the browser that asks.")
-        val json = JSONObject(Passkeys.requestJson(option.credentialRetrievalData) ?: return fail("Android sent no request."))
+        val json = JSONObject(Passkeys.requestJson(option.credentialRetrievalData) ?: return fail("The passkey request was empty. Try again from the site."))
         val entry = Vault.entries?.find { it.id == intent.getStringExtra("entry") } ?: return fail("The login is no longer there.")
         val site = Passkeys.siteOf(entry.passkey)
         if (site != Passkeys.siteOf(json, asker) || !Passkeys.mayUse(asker, site)) return fail("This passkey is for another site.")
@@ -93,10 +93,10 @@ class PasskeyActivity : OpenActivity() {
 
     private fun create() {
         val request = intent.getParcelableExtra(CredentialProviderService.EXTRA_CREATE_CREDENTIAL_REQUEST, CreateCredentialRequest::class.java)
-            ?: return fail("Android sent no request.")
-        if (request.type != Passkeys.TYPE) return fail("Agneta keeps passkeys only.")
+            ?: return fail("The passkey request was empty. Try again from the site.")
+        if (request.type != Passkeys.TYPE) return fail("Agneta can save passkeys here, not other sign-in keys.")
         val asker = Passkeys.askerOf(this, request.callingAppInfo) ?: return fail("Agneta does not know the browser that asks.")
-        val json = JSONObject(Passkeys.requestJson(request.data) ?: return fail("Android sent no request."))
+        val json = JSONObject(Passkeys.requestJson(request.data) ?: return fail("The passkey request was empty. Try again from the site."))
         val site = Passkeys.siteOf(json, asker) ?: return fail("The site gave no name.")
         if (!Passkeys.mayUse(asker, site)) return fail("The page may not make passkeys for $site.")
         val excluded = Passkeys.ids(json.optJSONArray("excludeCredentials"))

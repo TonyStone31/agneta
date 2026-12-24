@@ -27,7 +27,7 @@ class PasskeyService : CredentialProviderService() {
     override fun onBeginCreateCredential(request: BeginCreateCredentialRequest, cancellationSignal: CancellationSignal,
                                          callback: OutcomeReceiver<BeginCreateCredentialResponse, CreateCredentialException>) {
         if (request.type != Passkeys.TYPE || !Vault.exists(this))
-            return callback.onError(CreateCredentialException(CreateCredentialException.TYPE_NO_CREATE_OPTIONS, "Agneta keeps passkeys only, and only with passwords on this phone."))
+            return callback.onError(CreateCredentialException(CreateCredentialException.TYPE_NO_CREATE_OPTIONS, "Agneta saves passkeys only, and only when your passwords are kept on this phone."))
         callback.onResult(BeginCreateCredentialResponse.Builder().addCreateEntry(Passkeys.place(pending(this, "create"))).build())
     }
 

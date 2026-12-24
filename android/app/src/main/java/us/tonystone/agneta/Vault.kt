@@ -272,7 +272,7 @@ object Vault {
     /** What is in the file; throws when it is not on this phone or is damaged. Not on the main thread. */
     fun openAttached(context: Context, attached: Attached): ByteArray {
         val file = fileOf(context, attached.id)
-        if (!file.isFile) throw VaultException("This file is not on the phone yet. It comes with the next sync with the computer it was added on.")
+        if (!file.isFile) throw VaultException("This file is not on this phone yet. It comes with the next sync with the device it was added on.")
         val key = hexBytes(attached.key)
         try {
             val plain = synchronized(this) { openFile(file.readBytes(), key, attached.id.toByteArray()) }
@@ -404,11 +404,11 @@ object Vault {
     @Synchronized
     private fun markOf(data: ByteArray) = String(lockMark(data))
 
-    /** The computer whose vault waits for an answer, or null. */
+    /** The computer or phone whose vault waits for an answer, or null. A phone that was connected from here can send one too. */
     fun offeredBy(context: Context): Store.Computer? {
         if (!offer(context).isFile) return null
         val mark = prefs(context).getString("offeredby", "")
-        return Store(context).computers.find { it.mark == mark }
+        return Store(context).others.find { it.mark == mark }
     }
 
     private fun dropOffer(context: Context) {
@@ -425,7 +425,7 @@ object Vault {
 
     /** The person wants the one of the computer. Not on the main thread, and it has to be locked afterwards. */
     fun takeOffer(context: Context) = synchronized(files) {
-        val computer = offeredBy(context) ?: throw VaultException("The computer took it back.")
+        val computer = offeredBy(context) ?: throw VaultException("That vault is no longer offered.")
         val data = offer(context).readBytes()
         write(context, data)
         markCame(context, computer, data)
@@ -515,7 +515,7 @@ object Vault {
         val (fresh, data) = password.inBytes { bytes -> synchronized(this) { apart(withMaster(old, key, bytes)) } }
         val opened = readWithKey(data, fresh)
         synchronized(files) {
-            if (!sealed(context).contentEquals(old)) throw VaultException("A computer sent something meanwhile. Try again.")
+            if (!sealed(context).contentEquals(old)) throw VaultException("A sync came in at the same moment. Try again.")
             write(context, data)
         }
         return opened
@@ -548,7 +548,7 @@ object Vault {
     @Synchronized
     fun strengthOf(password: String): Strength = String(password.inBytes { strength(it) }).split('\n').let { Strength(it[0].toInt(), it[1], it[2].toInt(), it[3], it[4]) }
 
-    private fun sealedOrRaise(context: Context) = sealed(context) ?: throw VaultException("The file with the passwords cannot be read.")
+    private fun sealedOrRaise(context: Context) = sealed(context) ?: throw VaultException("The vault file cannot be read.")
 
     private inline fun <T> String.inBytes(use: (ByteArray) -> T): T {
         val bytes = toByteArray()
@@ -572,7 +572,7 @@ object Vault {
             File(context.filesDir, "shared").listFiles()?.filter { it.name.endsWith(".agneta") || it.name.endsWith(".new") }?.forEach { it.delete() }
             context.getSharedPreferences("people", Context.MODE_PRIVATE).edit().clear().commit()
             prefs(context).edit().clear().commit()
-            Store(context).forgetOwn()
+            Store(context).run { forgetOwn(); fingerOff = false }
         }
     }
 
@@ -668,7 +668,7 @@ object Vault {
      * A card and a person have those of CARD_FIELDS and PERSON_FIELDS too.
      * "new" to true makes an entry with the ID from newId(), and "kind" is the
      * key of a Kind then. "trash" moves it to the trash, or back with false.
-     * "purge" to true takes it out of the trash for good, or all of them when "id" is "".
+     * "purge" to true takes it out of the trash for good, or all of the own vault's when "id" is "".
      * Without an "id", "made" keeps a password of the generator, "madefor" a site,
      * and "dropmade" forgets one.
      * "program" adds a key from Apps.key(), "dropprogram" takes one away. Call it
@@ -681,8 +681,8 @@ object Vault {
         val id = change.optString("id")
         // an entry of a shared group is changed in that group's file
         val group = (entries.orEmpty() + trash).find { it.id == id }?.shared?.let { of -> groups.find { it.id == of } }
-        // emptying the trash empties that of the groups too
-        val everywhere = if (id == "" && change.optBoolean("purge")) groups else emptyList()
+        // Emptying the trash leaves that of the shared groups alone: what is
+        // deleted for good there is gone for everybody in the group, so those go one at a time.
         thread(name = "change") {
             val result = runCatching {
                 synchronized(files) {
@@ -690,7 +690,6 @@ object Vault {
                         changeGroup(group, change)
                         readWithKey(sealedOrRaise(context), mine)
                     } else {
-                        everywhere.forEach { runCatching { changeGroup(it, change) } }
                         writeChecked(context, sealChanged(sealedOrRaise(context), mine, change), mine)
                     }
                     ++reads to opened
@@ -768,7 +767,8 @@ object Vault {
 
     /** Moves an entry of the own vault into a group, where the people of that group get it. */
     fun share(context: Context, entry: Entry, group: Group, done: (String?) -> Unit) = withOwn(context, done) { own, key ->
-        val (fresh, file) = twoFiles(synchronized(this) { shared(4, own, key, entry.id.toByteArray(), groupFile(group.id).readBytes(), hexBytes(group.key)) })
+        val there = groupData(group) ?: throw VaultException(notHere(group))
+        val (fresh, file) = twoFiles(synchronized(this) { shared(4, own, key, entry.id.toByteArray(), there, hexBytes(group.key)) })
         // where it goes first: for a moment it is in both, never in neither
         writeGroup(group, file)
         writeChecked(context, fresh, key.copyOf())
@@ -787,6 +787,13 @@ object Vault {
         writeChecked(context, synchronized(this) { shared(3, own, key, group.id.toByteArray(), NOTHING, NOTHING) }, key.copyOf())
         groupFile(group.id).delete()
     }
+
+    /** Whether a shared group has its file here. */
+    fun hasShared(context: Context) = File(context.filesDir, "shared").listFiles()?.any { it.name.endsWith(".agneta") } == true
+
+    /** Why nothing can be put in a group whose file is not on this phone: the own vault carries its key to every device, not its entries. */
+    fun notHere(group: Group) = if (group.mine) "The entries of \"${group.name}\" are on another phone of yours. Share the entry from that phone."
+        else "\"${group.name}\" has not come to this phone yet. Sync with the person who shares it first."
 
     /** The file of a group as it is here, or null. On a thread of its own, as the two below. */
     fun groupData(group: Group): ByteArray? = synchronized(files) { runCatching { groupFile(group.id).readBytes() }.getOrNull() }
@@ -994,7 +1001,7 @@ object Vault {
     // as DeadBlobDays and MaxAttachmentSize in vaultstore.pas
     private const val DEAD_FILE_DAYS = 60
     private const val MOST_FILE_BYTES = 100 * 1024 * 1024
-    private const val NEWER = "This vault was written by a newer Agneta. Update this copy first."
+    private const val NEWER = "This vault was saved by a newer Agneta. Update Agneta here first."
 
     /** As the computer has it: lower case, no www. and no port. */
     private fun hostOf(url: String) = url.trim().substringAfter("://").takeWhile { it !in "/?#" }.substringAfterLast('@')

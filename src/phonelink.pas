@@ -123,7 +123,7 @@ type
     property Number: string read FNumber;
   end;
 
-  TDelivery = (deSent, deSame, deNotWanted, deChanges);
+  TDelivery = (deSent, deSame, deNotWanted, deChanges, deUnread);
 
 // Gives the phone the vault file, unless it has the same one already. When the
 // phone has changes of its own, Theirs is its file and nothing was sent.
@@ -131,7 +131,9 @@ type
 // AppVersion is 0 for an app that does not tell. Without a Vault, as on a new
 // computer, the one from the phone comes in Theirs. AsksApp: the person asked
 // on the phone for a newer version of the app.
-function SendVault(Stream: TStream; const Phone: TPhone; const Vault, Merged: TBytes; out Theirs: TBytes; out AppVersion: string; out AsksApp: boolean): TDelivery;
+// While the phone has the file with the SHA-256 Unread, nothing goes either way (deUnread).
+function SendVault(Stream: TStream; const Phone: TPhone; const Vault, Merged: TBytes; out Theirs: TBytes; out AppVersion: string;
+  out AsksApp: boolean; const Unread: TBytes = nil): TDelivery;
 
 type
   // From 0 to 100, from the thread that sends.
@@ -202,6 +204,9 @@ const
   PieceSize = 16384;
   // the first version of the app that reads the vaults of now
   FirstApp = '0.7.9';
+  // most often one of the two is older than the other
+  UpdateBoth = ' Update Agneta on the phone and on this computer, then try again.';
+  Unexpected = 'The phone sent something unexpected.' + UpdateBoth;
   MostBytes = 64 * 1024 * 1024;
   // the largest attachment, sealed
   MostFileBytes = 101 * 1024 * 1024;
@@ -237,7 +242,7 @@ begin
     Result := CurveSecret(PrivateKey, Point);
   except
     on E: ECurveKey do
-      raise EPhone.Create('The phone sent a bad key.');
+      raise EPhone.Create('The phone sent a bad key.' + UpdateBoth);
   end;
 end;
 
@@ -262,7 +267,7 @@ begin
   Result := nil;
   SetLength(Result, Size[0] shl 8 + Size[1]);
   if (Length(Result) = 0) or (Length(Result) > Limit) then
-    raise EPhone.Create('The phone sent something unexpected.');
+    raise EPhone.Create(Unexpected);
   Stream.ReadBuffer(Result[0], Length(Result));
 end;
 
@@ -270,7 +275,7 @@ function ReceiveLetter(Stream: TStream; C: char; Limit: integer = 1024): TBytes;
 begin
   Result := Receive(Stream, Limit);
   if Result[0] <> Ord(C) then
-    raise EPhone.Create('The phone sent something unexpected.');
+    raise EPhone.Create(Unexpected);
   Delete(Result, 0, 1);
 end;
 
@@ -302,7 +307,7 @@ begin
   Send(AStream, Concat(BytesOf('P'), TBytes.Create(2), Sha256(Concat(BytesOf(PairingText), Own, Name)), Name));
   Answer := ReceiveLetter(AStream, 'p', 2048);
   if Length(Answer) < PhonePartSize then
-    raise EPhone.Create('The phone sent something unexpected.');
+    raise EPhone.Create(Unexpected);
   Theirs := Copy(Answer, 0, PhonePartSize);
   TheirName := Copy(Answer, PhonePartSize, MaxInt);
   FPhoneKey := Copy(Theirs, PointSize + NonceSize, KemPublicSize);
@@ -321,7 +326,7 @@ begin
     KemSend(FPhoneKey, Shared, Sealed);
   except
     on E: Exception do
-      raise EPhone.Create('The phone sent a bad key.');
+      raise EPhone.Create('The phone sent a bad key.' + UpdateBoth);
   end;
   Both := Concat(FCurveSecret, Shared);
   Bound := Sha256(Concat(FTranscript, Sealed));
@@ -355,11 +360,11 @@ begin
     Answer := Receive(Stream);
     case chr(Answer[0]) of
       'w': ;
-      'n': raise EPhone.Create('The phone said no.');
+      'n': raise EPhone.Create('The request was turned down on the phone.');
       'x': raise EPhone.Create('The phone no longer knows this computer. Connect it again with Phone in the menu.');
       'u': Break;
       else
-        raise EPhone.Create('The phone sent something unexpected.');
+        raise EPhone.Create(Unexpected);
     end;
   until False;
   Point := Copy(Answer, 1, PointSize);
@@ -367,7 +372,7 @@ begin
   Result := OpenWith(Derive(FPhone.ChannelKey, Agree(FPrivate, Point), Transcript), Copy(Answer, 1 + PointSize, MaxInt), Transcript,
     'The answer did not come from your phone.');
   if Length(Result) <> SecretSize then
-    raise EPhone.Create('The phone sent something unexpected.');
+    raise EPhone.Create(Unexpected);
 end;
 
 { Files for the phone }
@@ -421,12 +426,12 @@ begin
     Reply := Receive(AStream, High(word));
   except
     on EStreamError do
-      raise EPhone.Create('The phone ended the call. If it does that each time, its app is too old for this Agneta.');
+      raise EPhone.Create('The phone ended the connection. If it does that each time, update its app under Phone in the menu.');
   end;
   if Reply[0] = Ord('x') then
     raise EPhone.Create('The phone no longer knows this computer. Connect it again with Phone in the menu.');
   if chr(Reply[0]) <> LowerCase(Kind) then
-    raise EPhone.Create('The phone sent something unexpected.');
+    raise EPhone.Create(Unexpected);
   TheirPoint := Copy(Reply, 1, PointSize);
   FTranscript := Sha256(Concat(BytesOf(Text), Request, TheirPoint));
   Shared := Derive(Phone.ChannelKey, Agree(PrivateKey, TheirPoint), FTranscript);
@@ -459,7 +464,7 @@ var
 begin
   Head := OpenWith(FFromPhone, ReceiveLetter(FStream, 'D'), FTranscript, Changed);
   if Length(Head) <> 4 + HashSize then
-    raise EPhone.Create('The phone sent something unexpected.');
+    raise EPhone.Create(Unexpected);
   Size := TPack.BE_To_UInt32(Head);
   if Size > MostBytes then
     raise EPhone.Create('The vault on the phone is too big.');
@@ -472,7 +477,7 @@ begin
     begin
       Piece := OpenWith(FFromPhone, Receive(FStream, High(word)), Concat(FTranscript, TPack.UInt32_To_BE(Offset)), Changed);
       if (Length(Piece) = 0) or (Length(Piece) > Size - Offset) then
-        raise EPhone.Create('The phone sent something unexpected.');
+        raise EPhone.Create(Unexpected);
       Move(Piece[0], Result[Offset], Length(Piece));
       Inc(Offset, Length(Piece));
     end;
@@ -537,7 +542,7 @@ var
 begin
   Head := OpenWith(FFromPhone, ReceiveLetter(FStream, 'D'), PartText(FTranscript, 'file', Number), Changed);
   if (Length(Head) <> 4 + HashSize + IDSize) or not SameBytes(Copy(Head, 4 + HashSize, IDSize), ID) then
-    raise EPhone.Create('The phone sent something unexpected.');
+    raise EPhone.Create(Unexpected);
   Size := TPack.BE_To_UInt32(Head);
   if Size > MostFileBytes then
     raise EPhone.Create('A file on the phone is too big.');
@@ -549,7 +554,7 @@ begin
   begin
     Piece := OpenWith(FFromPhone, Receive(FStream, High(word)), Concat(Text, TPack.UInt32_To_BE(Offset)), Changed);
     if (Length(Piece) = 0) or (Length(Piece) > Size - Offset) then
-      raise EPhone.Create('The phone sent something unexpected.');
+      raise EPhone.Create(Unexpected);
     Move(Piece[0], Result[Offset], Length(Piece));
     Inc(Offset, Length(Piece));
     if FTally <> nil then
@@ -590,7 +595,7 @@ begin
   try
     Link.FTally := Tally;
     if Length(Link.FAnswer) mod IDSize <> 0 then
-      raise EPhone.Create('The phone sent something unexpected.');
+      raise EPhone.Create(Unexpected);
     for I := 0 to Length(Link.FAnswer) div IDSize - 1 do
       Theirs.Add(BytesToHex(Copy(Link.FAnswer, I * IDSize, IDSize)));
     for F in Files do
@@ -665,7 +670,8 @@ begin
   end;
 end;
 
-function SendVault(Stream: TStream; const Phone: TPhone; const Vault, Merged: TBytes; out Theirs: TBytes; out AppVersion: string; out AsksApp: boolean): TDelivery;
+function SendVault(Stream: TStream; const Phone: TPhone; const Vault, Merged: TBytes; out Theirs: TBytes; out AppVersion: string;
+  out AsksApp: boolean; const Unread: TBytes = nil): TDelivery;
 var
   Link: TDeliveryLink;
   TheirHash: TBytes;
@@ -677,7 +683,7 @@ begin
   Link := TDeliveryLink.Create(Stream, Phone, 'V', 2, VaultText);
   try
     if Length(Link.FAnswer) < 1 + HashSize then
-      raise EPhone.Create('The phone sent something unexpected.');
+      raise EPhone.Create(Unexpected);
     AppVersion := CleanVersion(BytesToText(Copy(Link.FAnswer, 1 + HashSize, MaxInt)));
     if AppVersion = '' then
       AppVersion := '0';
@@ -702,6 +708,8 @@ begin
       end;
       Exit(deSame);
     end;
+    if (Unread <> nil) and SameBytes(TheirHash, Unread) then
+      Exit(deUnread);
     // Changes of its own, or a copy this one does not follow: this file may
     // be an older one put back, so the two are merged before anything is sent.
     if (Vault = nil) or not (SameBytes(TheirHash, Merged) or SameBytes(TheirHash, BytesOf(StringOfChar(#0, HashSize)))) then
@@ -733,7 +741,7 @@ begin
       Exit(False);
     Link.SendFile(App, Progress);
     if not Link.Confirmed then
-      raise EPhone.Create('The phone did not take it: it is not a newer version of the app there, or not from the same maker.');
+      raise EPhone.Create('The phone did not install it. It already has this version or a newer one, or its app was installed from another source.');
     Result := True;
   finally
     Link.Free;
@@ -749,7 +757,7 @@ begin
   inherited Create;
   FLink := TDeliveryLink.Create(Stream, Phone, 'H', 1, HoldText);
   if BytesToText(TDeliveryLink(FLink).FAnswer) <> 'here' then
-    raise EPhone.Create('The phone sent something unexpected.');
+    raise EPhone.Create(Unexpected);
 end;
 
 destructor TPhoneLine.Destroy;

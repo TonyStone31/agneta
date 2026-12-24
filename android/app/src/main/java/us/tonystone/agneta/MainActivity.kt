@@ -76,13 +76,36 @@ class MainActivity : OpenActivity() {
         at = (lastNonConfigurationInstance as? Reading)?.takeIf { it.round == Vault.round } ?: Reading(Vault.round)
         if (store.isPaired) ListenService.start(this)
         // built again, the intent is the old one
-        if (state == null) takeShared(intent)
+        if (state == null) {
+            takeShared(intent)
+            takeWish(intent)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         takeShared(intent)
+        takeWish(intent)
+    }
+
+    /** What a row of the settings asked for, which needs the open vault and this page under it. */
+    private var wish: String? = null
+
+    private fun takeWish(intent: Intent?) {
+        wish = intent?.getStringExtra(GO) ?: return
+        intent.removeExtra(GO)
+        if (Vault.entries != null) root.post(::grantWish)
+    }
+
+    private fun grantWish() {
+        val what = wish ?: return
+        if (Vault.entries == null || isFinishing) return
+        wish = null
+        when (what) {
+            GO_KEYBOARD -> keyboard.addComputer()
+            GO_SHARING -> startActivity(Intent(this, PeopleActivity::class.java))
+        }
     }
 
     /** Only where the files are, until the vault is open: nothing of them is read before. */
@@ -93,7 +116,7 @@ class MainActivity : OpenActivity() {
             // never Agneta's own files, which another app could name
             .filter { it.scheme == "content" && it.authority?.startsWith(packageName) != true }.distinct()
         if (files.isEmpty()) {
-            Toast.makeText(this, "Agneta keeps files shared to it, and this was no file.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Agneta can only take files that are shared to it. This was not a file.", Toast.LENGTH_LONG).show()
             return
         }
         shared = Shared(files)
@@ -136,15 +159,18 @@ class MainActivity : OpenActivity() {
     private fun showStatusLine(line: StatusLine, vault: String) {
         // by computer, with the names they have now
         val here = store.computers.filter { Talks.connected.containsKey(it.mark) }
-        val (dot, computers) = when {
-            Talks.doing != "" && store.others.isNotEmpty() -> DOT_BUSY to Talks.doing
+        val busy = Talks.doing != "" && store.others.isNotEmpty()
+        // the color, the words, and the same in fewer words for a narrow screen
+        val (dot, computers, short) = when {
+            busy -> Triple(DOT_BUSY, Talks.doing, Talks.doing)
             // a phone that connected this one keeps no line open
-            store.computers.none { !it.isPhone } -> null to ""
-            here.size == 1 -> DOT_HERE to "${here[0].name} is connected"
-            here.size > 1 -> DOT_HERE to "${here.size} computers are connected"
-            else -> DOT_AWAY to "No computer connected"
+            store.computers.none { !it.isPhone } -> Triple(null, "", "")
+            here.size == 1 -> Triple(DOT_HERE, "${here[0].name} is connected", here[0].name)
+            here.size > 1 -> Triple(DOT_HERE, "${here.size} computers are connected", "${here.size} computers")
+            // the small phone with the line through it says the same
+            else -> Triple(DOT_AWAY, "No computer is in reach", "")
         }
-        line.show(dot, here.isNotEmpty() || Talks.doing != "", computers, vault)
+        line.show(dot, here.isNotEmpty() || Talks.doing != "", computers, short, vault, busy)
     }
 
     override fun onStop() {
@@ -229,7 +255,10 @@ class MainActivity : OpenActivity() {
             at.choosing -> showParts(entries)
             else -> showList(entries)
         }
-        if (entries != null) WhatsNew.showOnce(this)
+        if (entries != null) {
+            WhatsNew.showOnce(this)
+            if (wish != null) root.post(::grantWish)
+        }
     }
 
     private fun toTop() {
@@ -322,7 +351,7 @@ class MainActivity : OpenActivity() {
             val behind = People(this).all.map { it to it.waiting(everything) }.filter { it.first.groups.isNotEmpty() && it.second > 0 }
             val vault = if (behind.isNotEmpty()) behind.first().let { (person, count) -> (if (count == 1) "1 change" else "$count changes") + " not shared with ${person.name} yet" }
                 else Vault.revision + " · " + when {
-                store.others.isEmpty() -> if (Vault.isSaved(this)) "copy saved" else "only on this phone"
+                store.others.isEmpty() -> if (Vault.isSaved(this)) "copy saved" else "no copy saved yet"
                 !Vault.isChanged(this) -> "synced $ago"
                 store.computers.none { !it.isPhone } -> "not on the other phone yet"
                 store.computers.size > 1 -> "not on a computer yet"
@@ -340,7 +369,7 @@ class MainActivity : OpenActivity() {
             // the handle on the right stays in sight when there is much to scroll
             view.isFastScrollAlwaysVisible = text.isBlank() && rows.count > 50
             val elsewhere = at.part != Part.All
-            nothing.text = if (elsewhere) "Nothing found in \"${at.part.title}\".\nTap to look everywhere." else if (Vault.entries.isNullOrEmpty()) "The vault has no entries yet. Add the first one with the plus sign above." else "Nothing found."
+            nothing.text = if (elsewhere) "Nothing found in \"${at.part.title}\".\nTap to look everywhere." else if (Vault.entries.isNullOrEmpty()) "Nothing saved yet. Tap the plus at the top to save your first login." else "Nothing found."
             nothing.setOnClickListener(if (elsewhere) View.OnClickListener { at.part = Part.All; toTop(); show() } else null)
             nothing.isClickable = elsewhere
         }
@@ -412,9 +441,9 @@ class MainActivity : OpenActivity() {
                 "Cancel" to { shared = null; showNews(box) }, "New entry" to { newForShared(share) })
         }
         val other = Vault.offeredBy(this)
-        if (other != null) add("${other.name} has another vault than this phone. Nothing was merged or replaced.",
+        if (other != null) add("${other.name} has a different vault from this phone. Nothing was merged or replaced.",
             "Look at it" to { startActivity(Intent(this, SetupActivity::class.java)) })
-        else if (Vault.needsCopy(this)) add("Your passwords are only on this phone. Without a copy they are gone when it is lost or breaks.",
+        else if (Vault.needsCopy(this)) add("Your passwords are only on this phone. Save a copy, or they are gone if the phone is lost or breaks.",
             "Later" to { Vault.remindLater(this); showNews(box) }, "Save a copy..." to { ask(copies.question()) })
     }
 
@@ -424,7 +453,7 @@ class MainActivity : OpenActivity() {
             true
         }
         menu.add("Type on a computer as a keyboard...").setOnMenuItemClickListener { keyboard.addComputer(); true }
-        menu.add("Put Agneta on a computer...").setOnMenuItemClickListener { askSystem(); true }
+        menu.add("Install Agneta on a computer...").setOnMenuItemClickListener { askSystem(); true }
         if (!BuildConfig.PLAY && store.computers.isNotEmpty()) menu.add("Check for updates").setOnMenuItemClickListener {
             startActivity(Intent(this@MainActivity, UpdateActivity::class.java))
             true
@@ -434,7 +463,7 @@ class MainActivity : OpenActivity() {
         menu.add("One-time codes").setOnMenuItemClickListener { openAside(Aside.Codes); true }
         if (Vault.exists(this@MainActivity)) menu.add("Save a copy of the vault...").setOnMenuItemClickListener { ask(copies.question()); true }
         menu.add("Import from LastPass...").setOnMenuItemClickListener { importer.begin(); true }
-        menu.add("People").setOnMenuItemClickListener { startActivity(Intent(this@MainActivity, PeopleActivity::class.java)); true }
+        menu.add("Sharing").setOnMenuItemClickListener { startActivity(Intent(this@MainActivity, PeopleActivity::class.java)); true }
         menu.add("Trash").setOnMenuItemClickListener { openAside(Aside.Trash); true }
         menu.add("Settings").setOnMenuItemClickListener { startActivity(Intent(this@MainActivity, SetupActivity::class.java)); true }
         show()
@@ -470,15 +499,28 @@ class MainActivity : OpenActivity() {
             })
             column.addView(row, LinearLayout.LayoutParams(MATCH, WRAP))
         }
-        if (trash.size > 1) column.addView(pieces.textButton("Empty the trash...") { askToPurge(null) }, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(12); marginStart = dp(8) })
+        // what shared groups have there goes one at a time
+        if (trash.size > 1 && trash.any { it.shared == "" }) column.addView(pieces.textButton("Empty the trash...") { askToPurge(null) }, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(12); marginStart = dp(8) })
     }
 
-    /** All of them for null. */
-    private fun askToPurge(entry: Entry?) = ask(AlertDialog.Builder(this).setTitle(if (entry != null) "Delete it for good?" else "Delete all ${Vault.trash.size} for good?")
-        .setMessage((if (entry != null) "\"${entry.title}\" cannot be brought back after this" else "They cannot be brought back after this") +
-            if (store.computers.isEmpty()) "." else ", here and on the computer.")
-        .setPositiveButton("Delete for good") { _, _ -> change(JSONObject().put("id", entry?.id ?: "").put("purge", true)) { update() } }
-        .setNegativeButton("Cancel", null))
+    /**
+     * All of the own vault's for null. What a shared group has in the trash
+     * stays then: deleted for good it is gone for everybody in the group, so
+     * those go one at a time, and the question says so.
+     */
+    private fun askToPurge(entry: Entry?) {
+        val own = Vault.trash.count { it.shared == "" }
+        val ofGroups = Vault.trash.size - own
+        if (entry == null && own == 0) return
+        val where = if (entry != null && entry.shared != "") ", here and for everybody in its shared group." else if (store.others.isEmpty()) "." else ", here and on your other devices."
+        val left = if (entry != null || ofGroups == 0) "" else
+            "\n\n" + if (ofGroups == 1) "The entry of a shared group stays. Delete it by itself: it is then gone for everybody in the group."
+            else "The $ofGroups entries of shared groups stay. Delete those one at a time: they are then gone for everybody in the group."
+        ask(AlertDialog.Builder(this).setTitle(if (entry != null) "Delete it for good?" else if (own == 1) "Delete it for good?" else "Delete all $own for good?")
+            .setMessage((if (entry != null) "\"${entry.title}\" cannot be brought back after this" else if (own == 1) "It cannot be brought back after this" else "They cannot be brought back after this") + where + left)
+            .setPositiveButton("Delete for good") { _, _ -> change(JSONObject().put("id", entry?.id ?: "").put("purge", true)) { update() } }
+            .setNegativeButton("Cancel", null))
+    }
 
     private fun showCodes(entries: List<Entry>) {
         bar("One-time codes")
@@ -518,7 +560,7 @@ class MainActivity : OpenActivity() {
     /** The phone types the address of the newest release into the browser there. */
     private fun askSystem() {
         val systems = arrayOf("Linux", "Windows", "Mac")
-        AlertDialog.Builder(this).setTitle("Which system does the computer have?")
+        AlertDialog.Builder(this).setTitle("Which system does the computer run?")
             .setItems(systems) { _, which ->
                 AlertDialog.Builder(this).setTitle("Click in the address bar of its browser")
                     .setMessage("The phone types the address of the newest Agneta there, as a keyboard. Then press Enter on the computer, and the download starts.")
@@ -541,23 +583,27 @@ class MainActivity : OpenActivity() {
     private fun share(entry: Entry) {
         val groups = Vault.groups
         if (groups.isEmpty()) return ask(AlertDialog.Builder(this).setTitle("No shared group yet")
-            .setMessage("Entries are shared by putting them in a shared group, for example Family. Make one under \"People\" first.")
-            .setPositiveButton("People") { _, _ -> startActivity(Intent(this, PeopleActivity::class.java)) }.setNegativeButton("Cancel", null))
+            .setMessage("Entries are shared by putting them in a shared group, for example Family. Make one under \"Sharing\" first.")
+            .setPositiveButton("Sharing") { _, _ -> startActivity(Intent(this, PeopleActivity::class.java)) }.setNegativeButton("Cancel", null))
         // two groups may have the same name, one of them somebody else's
         val people = People(this).all
         val names = groups.map { group ->
             if (group.mine) group.name else "${group.name}, from ${people.find { it.shares(group) }?.name ?: "somebody else"}"
         }
-        ask(AlertDialog.Builder(this).setTitle("Share \"${entry.title}\" in").setItems(names.toTypedArray()) { _, i -> confirmShare(entry, groups[i], names[i]) }
+        ask(AlertDialog.Builder(this).setTitle("Share \"${entry.title}\" in").setItems(names.toTypedArray()) { _, i ->
+            // the own vault brings a group's key to every phone, but not its entries
+            if (Vault.groupData(groups[i]) == null) ask(AlertDialog.Builder(this).setTitle("Not from this phone").setMessage(Vault.notHere(groups[i])).setPositiveButton("OK", null))
+            else confirmShare(entry, groups[i], names[i])
+        }
             .setNegativeButton("Cancel", null))
     }
 
     private fun confirmShare(entry: Entry, group: Group, name: String) = ask(AlertDialog.Builder(this).setTitle("Share it in \"$name\"?")
         .setMessage("Everybody in that group gets \"${entry.title}\" with the next sync, and with it the earlier passwords and other earlier values it has kept.\n\n" +
-            "For now a shared entry is only on this phone and on the phones of the people in the group. It leaves your computers and your other phones, and a saved copy of the vault does not hold it.")
+            "A shared entry is kept only on this phone and on the phones of the people in the group. It is removed from your computers and your other phones, and it is not in a saved copy of the vault.")
         .setPositiveButton("Share") { _, _ ->
             Vault.share(this, entry, group) { problem ->
-                Toast.makeText(this, problem ?: "It is in \"${group.name}\" now. The people of that group get it with the next sync.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, problem ?: "Shared in \"${group.name}\". The people in that group get it with the next sync.", Toast.LENGTH_LONG).show()
                 if (problem == null) show()
             }
         }.setNegativeButton("Cancel", null))
@@ -566,7 +612,7 @@ class MainActivity : OpenActivity() {
         .setMessage("It goes back into your own vault. The others lose it with their next sync, but they may have seen or copied it; change its password if that matters.")
         .setPositiveButton("Stop sharing") { _, _ ->
             Vault.unshare(this, entry) { problem ->
-                Toast.makeText(this, problem ?: "It is only yours again.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, problem ?: "No longer shared. It is back in your own vault.", Toast.LENGTH_LONG).show()
                 if (problem == null) show()
             }
         }.setNegativeButton("Cancel", null))
@@ -668,7 +714,7 @@ class MainActivity : OpenActivity() {
     }
 
     private fun askToTrash(entry: Entry) = ask(AlertDialog.Builder(this).setTitle("Move it to the trash?")
-        .setMessage("\"${entry.title}\" goes to the trash${if (store.computers.isEmpty()) "" else ", here and on the computer with the next sync"}. It can be restored from the trash within $TRASH_DAYS days.")
+        .setMessage("\"${entry.title}\" goes to the trash${if (entry.shared != "") ", here now and for the people in its shared group with the next sync" else if (store.others.isEmpty()) "" else ", here now and on your other devices with the next sync"}. It can be restored from the trash within $TRASH_DAYS days.")
         .setPositiveButton("Move to the trash") { _, _ -> change(JSONObject().put("id", entry.id).put("trash", true)) { update() } }
         .setNegativeButton("Cancel", null))
 
@@ -808,7 +854,7 @@ class MainActivity : OpenActivity() {
             if (kept > 0) {
                 append(if (kept == 1) "The file is" else "$kept files are")
                 append(" sealed in the vault now")
-                append(if (store.computers.isEmpty()) "." else ", and ${if (kept == 1) "goes" else "go"} to the computer with the next sync.")
+                append(if (store.others.isEmpty()) "." else ", and ${if (kept == 1) "goes" else "go"} to your other devices with the next sync.")
                 append(" The original${if (kept == 1) " is" else "s are"} still where you shared $them from, and perhaps in a backup online too. Delete $them there if ${if (kept == 1) "it" else "they"} should be in Agneta only.")
             }
             if (problems.isNotEmpty()) append((if (kept > 0) "\n\n" else "") + "Not kept:\n" + problems.joinToString("\n"))
@@ -867,6 +913,10 @@ class MainActivity : OpenActivity() {
         const val TRASH_DAYS = 30L
         // Keyboard has 41, CopySaver 42 and Importer 46
         const val SCAN_PICTURE = 45
+        /** In the intent from the settings: what to open once the vault is. */
+        const val GO = "go"
+        const val GO_KEYBOARD = "keyboard"
+        const val GO_SHARING = "sharing"
         // Houston downloads the newest release for the platform named
         const val DOWNLOAD = "https://tonystone.us/cgi-bin/agneta/houston.cgi?latest="
         val PLATFORMS = arrayOf("linux-x86_64", "windows-x86_64", "darwin-aarch64")

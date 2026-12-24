@@ -46,6 +46,8 @@ object Talks {
     val connected = ConcurrentHashMap<String, String>()
     /** What goes over the air right now, for the status line, or "". */
     @Volatile var doing = ""
+    /** The mark of the computer or phone that doing is about, or "". */
+    @Volatile var doingWith = ""
     /** Told when connected or doing changed. */
     @Volatile var statusChanged: (() -> Unit)? = null
     fun changed() = main.post { statusChanged?.invoke() }

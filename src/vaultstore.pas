@@ -359,7 +359,7 @@ var
 begin
   I := IndexStr(Key, KindKeys);
   if (I < 0) and (Key <> '') then
-    raise ENewerVault.Create('This vault was written by a newer Agneta. Update this copy first.');
+    raise ENewerVault.Create('This vault was saved by a newer Agneta. Update Agneta here first.');
   Result := TEntryKind(Max(I, 0));
 end;
 
@@ -830,7 +830,7 @@ begin
       raise EVaultError.Create('The vault opened, but its contents are not readable.');
     Root := TJSONObject(Data);
     if Root.Get('format', 0) > VaultFormat then
-      raise ENewerVault.Create('This vault was written by a newer Agneta. Update this copy first.');
+      raise ENewerVault.Create('This vault was saved by a newer Agneta. Update Agneta here first.');
     Revision := Root.Get('revision', 0);
     FKeyed := Root.Get('keyed', '');
     FVaultID := Root.Get('vaultid', '');
@@ -935,7 +935,7 @@ begin
     except
       // now and then a wrong password gets past the old format's decryption
       on Exception do
-        raise EVaultLocked.Create('Wrong password, or the vault file is damaged.');
+        raise EVaultLocked.Create('That is not the master password.');
     end;
     for I := 0 to Import.Count - 1 do
       Add(Import.MakeEntry(I));
@@ -990,7 +990,7 @@ begin
     Exit;
   end;
   if IsNewerVault(Data) then
-    raise EVaultError.Create('A newer version of Agneta made this vault. Use that one.');
+    raise EVaultError.Create('This vault was saved by a newer Agneta. Update Agneta here first.');
   // read into a second vault, so a failure leaves this one as it is
   Fresh := TVault.Create(FFileName);
   try
@@ -1609,9 +1609,9 @@ begin
     // The own vault and a shared group never run into each other, whatever
     // file a sync brings: a shared one takes only a copy of itself.
     if (FIsShared or Theirs.FIsShared) and ((FIsShared <> Theirs.FIsShared) or (FVaultID = '') or (FVaultID <> Theirs.FVaultID)) then
-      raise EOtherVault.Create('That is another vault, not a copy of this one, so nothing was merged.');
+      raise EOtherVault.Create('That is a different vault, not a copy of this one, so nothing was merged.');
     if (FVaultID <> '') and (Theirs.FVaultID <> '') and (FVaultID <> Theirs.FVaultID) then
-      raise EOtherVault.Create('That is another vault, not a copy of this one, so nothing was merged.');
+      raise EOtherVault.Create('That is a different vault, not a copy of this one, so nothing was merged.');
     Result := TakeEntries(Theirs);
     // an old copy takes the ID of the other; two old ones get one now
     if FVaultID = '' then
@@ -1666,7 +1666,7 @@ var
     if FileExists(FFileName) then
       OnDisk := ReadFileBytes(FFileName);
     if (FSeen <> '') and (OnDisk <> nil) and (Sha256Hex(OnDisk) <> FSeen) then
-      raise EVaultChanged.Create('The vault file was changed by a sync or another copy of Agneta.');
+      raise EVaultChanged.Create('The vault file was changed by another program, such as a file sync service or a second Agneta.');
   end;
 
 begin

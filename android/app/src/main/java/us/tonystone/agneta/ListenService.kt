@@ -162,11 +162,12 @@ class ListenService : Service() {
         val limit = Runnable { runCatching { socket.close() } }
         Talks.main.postDelayed(limit, PAIRING_SECONDS * 1000)
         var person: PairingAnswer? = null
+        var name = "The other device"
         try {
             // Whoever sits in between could otherwise begin again and again,
             // unseen, until the numbers happen to be the same.
             val pairing = try {
-                Pairing(wire, first, Build.MODEL).also { it.from = from; brokenOff.set(0) }
+                Pairing(wire, first, store.ownName).also { it.from = from; brokenOff.set(0) }
             } catch (e: Exception) {
                 if (brokenOff.incrementAndGet() >= MOST_BROKEN_OFF) {
                     brokenOff.set(0)
@@ -175,6 +176,7 @@ class ListenService : Service() {
                 }
                 throw e
             }
+            name = pairing.computer
             person = screen(pairing)
             // read while the number is shown, to see at once when the computer stops
             val sent = CompletableFuture<Pair<ByteArray, ByteArray>>()
@@ -182,24 +184,24 @@ class ListenService : Service() {
                 try {
                     sent.complete(pairing.receiveSecret())
                 } catch (e: Exception) {
-                    person.finished("The computer stopped the pairing. Try again.")
+                    person.finished("$name stopped, so nothing was connected. Try again.")
                     sent.completeExceptionally(e)
                 }
             }
             if (!person.numbersMatch()) {
-                person.finished("The numbers were different, so nothing was paired. Try again.")
+                person.finished("The numbers were different, so nothing was connected. Try again.")
                 return
             }
             val (id, secret) = sent.get()
             if (!person.store(id, secret)) {
-                person.finished("Without a fingerprint or face the phone cannot unlock the computer.")
+                person.finished("Nothing was connected: it needs your fingerprint or face.")
                 return
             }
             pairing.confirmStored()
             person.finished(null)
         } catch (e: Exception) {
             Log.i(TAG, "pairing ended: ${e.message}")
-            person?.finished("The computer stopped the pairing. Try again.")
+            person?.finished("$name stopped, or it took too long, so nothing was connected. Try again.")
         } finally {
             Talks.main.removeCallbacks(limit)
         }
@@ -215,11 +217,13 @@ class ListenService : Service() {
         val computer = (if (first[0] == 'A'.code.toByte()) null else store.phones.find { it.id.contentEquals(id) }) ?: computerOf(wire, id) ?: return
         if (!delivering.tryLock(TURN_SECONDS, TimeUnit.SECONDS)) return
         Talks.doing = if (first[0] == 'A'.code.toByte()) "Getting the app from ${computer.name}" else "Syncing with ${computer.name}"
+        Talks.doingWith = computer.mark
         Talks.changed()
         try {
             receive(computer)
         } finally {
             Talks.doing = ""
+            Talks.doingWith = ""
             Talks.changed()
             delivering.unlock()
         }
@@ -372,12 +376,19 @@ class ListenService : Service() {
 
     private fun unlock(wire: Wire, first: ByteArray, input: InputStream) {
         val computer = computerOf(wire, UnlockRequest.idOf(first)) ?: return
-        if (Talks.ask != null) return
         val request = UnlockRequest(wire, first, computer.channelKey)
+        // The key for it went when the fingerprints changed. The answer is no
+        // at once, so that the computer does not wait a minute for nothing,
+        // and the phone says why.
+        if (!computer.hasKey) {
+            request.refuse()
+            explainLost(computer)
+            return
+        }
         val ask = Ask(request.number, computer)
-        // two computers at the same moment: the first one has the screen
+        // two computers at the same moment: the first one has the screen, and the other is told no
         synchronized(Talks) {
-            if (Talks.ask != null) return
+            if (Talks.ask != null) return request.refuse()
             Talks.ask = ask
         }
         try {
@@ -395,6 +406,16 @@ class ListenService : Service() {
             notifications.cancel(2)
             Talks.main.post { Talks.askGone?.invoke() }
         }
+    }
+
+    private fun explainLost(computer: Store.Computer) {
+        val intent = Intent(this, AskActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(AskActivity.LOST, computer.mark)
+        if (Talks.onScreen > 0) return startActivity(intent)
+        val open = PendingIntent.getActivity(this, 3, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        notifications.notify(
+            4, Notification.Builder(this, LOUD).setSmallIcon(R.drawable.ic_key).setContentTitle("This phone cannot unlock ${computer.name} right now")
+                .setContentText("Tap to see why.").setContentIntent(open).setAutoCancel(true).build()
+        )
     }
 
     private fun show(ask: Ask) {

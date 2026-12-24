@@ -54,15 +54,15 @@ class SettingsPage(private val activity: Activity, title: String, back: (() -> U
         }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
     }
 
-    /** The heading of a group; the rows after it go on one card. */
+    /** The heading of a group; the rows after it go on one card. Without a heading the card stands apart by its distance. */
     fun section(heading: String) {
-        column.addView(pieces.label(heading, 14f, accent).apply { typeface = Typeface.DEFAULT_BOLD; setPadding(dp(16), 0, dp(16), 0) },
+        if (heading != "") column.addView(pieces.label(heading, 14f, accent).apply { typeface = Typeface.DEFAULT_BOLD; setPadding(dp(16), 0, dp(16), 0) },
             LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(24); bottomMargin = dp(8) })
         card = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             background = pieces.panel()
             clipToOutline = true
-        }.also { column.addView(it, LinearLayout.LayoutParams(MATCH, WRAP)) }
+        }.also { column.addView(it, LinearLayout.LayoutParams(MATCH, WRAP).apply { if (heading == "") topMargin = dp(32) }) }
     }
 
     /** Small print under a card. */

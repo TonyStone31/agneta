@@ -174,8 +174,8 @@ class FillService : AutofillService() {
 
     private fun remind(wanted: Wanted, screen: PendingIntent) {
         val notifications = getSystemService(NotificationManager::class.java)
-        notifications.createNotificationChannel(NotificationChannel(SAVING, "New logins to keep", NotificationManager.IMPORTANCE_HIGH))
-        notifications.notify(SAVE_NOTE, Notification.Builder(this, SAVING).setSmallIcon(R.drawable.ic_key).setContentTitle("Keep the login for ${wanted.name(this)}?")
+        notifications.createNotificationChannel(NotificationChannel(SAVING, "New logins to save", NotificationManager.IMPORTANCE_HIGH))
+        notifications.notify(SAVE_NOTE, Notification.Builder(this, SAVING).setSmallIcon(R.drawable.ic_key).setContentTitle("Save the login for ${wanted.name(this)}?")
             .setContentText("Tap to save it in Agneta.").setContentIntent(screen).setAutoCancel(true).setTimeoutAfter(Filling.KEPT_FOR).build())
     }
 

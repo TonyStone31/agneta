@@ -135,7 +135,7 @@ class EditPage(private val pieces: Pieces, private val draft: Draft, private val
 
     fun askForDate() = boxes["expiry"]?.run {
         requestFocus()
-        error = "This needs a month and a year, as 04 and 31."
+        error = "This needs a month and a year, like 04/31."
     }
 
     /** For when Android builds the screen again. */

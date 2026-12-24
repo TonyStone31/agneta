@@ -10,7 +10,7 @@ unit frmphonewinu;
 interface
 
 uses
-  Classes, SysUtils, Forms, Controls, StdCtrls, LCLType, ScrollPlace;
+  Classes, SysUtils, Forms, Controls, StdCtrls, ExtCtrls, LCLType, ScrollPlace;
 
 type
 
@@ -20,6 +20,7 @@ type
     btnApp: TButton;
     btnConnect: TButton;
     btnForget: TButton;
+    btnRename: TButton;
     btnSync: TButton;
     btnUpdate: TButton;
     chkSyncs: TCheckBox;
@@ -31,18 +32,19 @@ type
     lblSync: TLabel;
     lblSyncHead: TLabel;
     lstPhones: TListBox;
+    pnlPhoneBtns: TPanel;
     procedure FormKeyDown(Sender: TObject; var Key: word; Shift: TShiftState);
   private
     procedure Arrange;
   public
     // One line for each phone; the rest of the window is about the picked one.
-    // Not shown for a single phone.
     procedure ShowPhones(const Lines: array of string);
     // Its place, or -1 when there is no phone.
     function Picked: integer;
-    // What there is to do with a connected phone, with one that can open the
-    // vault, and with one that has an older app.
-    procedure ShowParts(Connected, CanForget, CanUpdate: boolean);
+    // What there is to do once a phone is known here, with the picked one when
+    // it opens the vault, with one that can be forgotten or renamed, and with
+    // one that has an older app.
+    procedure ShowParts(HasPhone, Connected, CanForget, CanRename, CanUpdate: boolean);
   end;
 
 implementation
@@ -56,7 +58,7 @@ uses
 
 procedure TfrmPhoneWin.Arrange;
 begin
-  PutInOrder([lstPhones, lblAppHead, lblApp, btnUpdate, btnApp, lblPhoneHead, lblPhone, chkUnlocks, btnConnect, btnForget, lblSyncHead, lblSync, chkSyncs, btnSync]);
+  PutInOrder([lstPhones, lblAppHead, lblApp, btnUpdate, btnApp, lblPhoneHead, lblPhone, chkUnlocks, btnConnect, pnlPhoneBtns, lblSyncHead, lblSync, chkSyncs, btnSync]);
 end;
 
 procedure TfrmPhoneWin.ShowPhones(const Lines: array of string);
@@ -74,9 +76,10 @@ begin
   for I := 0 to High(Lines) do
     if lstPhones.Items[I] <> Lines[I] then
       lstPhones.Items[I] := Lines[I];
-  if lstPhones.Visible <> (Length(Lines) > 1) then
+  // from the first phone on, so the window looks the same with one and with two
+  if lstPhones.Visible <> (Length(Lines) > 0) then
   begin
-    lstPhones.Visible := Length(Lines) > 1;
+    lstPhones.Visible := Length(Lines) > 0;
     Arrange;
   end;
 end;
@@ -88,18 +91,19 @@ begin
     Result := 0;
 end;
 
-procedure TfrmPhoneWin.ShowParts(Connected, CanForget, CanUpdate: boolean);
+procedure TfrmPhoneWin.ShowParts(HasPhone, Connected, CanForget, CanRename, CanUpdate: boolean);
 begin
-  if (chkSyncs.Visible = Connected) and (btnForget.Visible = CanForget) and (btnUpdate.Visible = CanUpdate) then
+  btnConnect.Caption := BoolToStr(Connected, 'Connect another phone...', 'Connect a phone...');
+  if (chkSyncs.Visible = HasPhone) and (pnlPhoneBtns.Visible = CanForget) and (btnRename.Visible = CanRename) and (btnUpdate.Visible = CanUpdate) then
     Exit;
   DisableAlign;
   try
-    chkUnlocks.Visible := Connected;
-    chkSyncs.Visible := Connected;
-    btnSync.Visible := Connected;
-    btnForget.Visible := CanForget;
+    chkUnlocks.Visible := HasPhone;
+    chkSyncs.Visible := HasPhone;
+    btnSync.Visible := HasPhone;
+    pnlPhoneBtns.Visible := CanForget;
+    btnRename.Visible := CanRename;
     btnUpdate.Visible := CanUpdate;
-    btnConnect.Caption := BoolToStr(Connected, 'Connect another phone...', 'Connect a phone...');
     Arrange;
   finally
     EnableAlign;

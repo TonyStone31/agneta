@@ -38,7 +38,7 @@ begin
     // the steps of the words: weak and below, fair, good and better
     if Score < 36 then
       Brush.Color := $3535D0
-    else if Score < 50 then
+    else if Score < GoodBits then
       Brush.Color := $1E96E6
     else
       Brush.Color := $4B9A3A;

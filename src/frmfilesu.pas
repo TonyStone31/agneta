@@ -73,7 +73,7 @@ function PictureOf(const Data: TBytes; Picture: TPicture): boolean;
 implementation
 
 uses
-  Math, StrUtils, LazUTF8, LCLIntf, URIParser, InkWebP, ListStyle, InkMarkdown, ProgramHome, WindowPlace;
+  Math, StrUtils, LazUTF8, LCLIntf, URIParser, InkWebP, ListStyle, InkMarkdown, ProgramHome, WindowPlace, CoreProcs;
 
   {$R *.lfm}
 
@@ -396,10 +396,7 @@ begin
     Exit;
   grdFiles.Canvas.Brush.Color := RowColor(aRow, gdSelected in aState, False);
   grdFiles.Canvas.FillRect(aRect);
-  if FFiles[aRow].Size >= 1024 * 1024 then
-    Size := Format('%.1f MB', [FFiles[aRow].Size / (1024 * 1024)])
-  else
-    Size := Format('%.0n KB', [Max(1, FFiles[aRow].Size / 1024)]);
+  Size := FileSizeText(FFiles[aRow].Size);
   // no picture at the start of the row: the text begins near the edge
   aRect.Left := aRect.Left - Scale96ToForm(RowTextLeft) + Scale96ToForm(14);
   DrawRowText(grdFiles, aRect, aRect.Right - Scale96ToForm(6), FFiles[aRow].Name, KindOf(aRow) + ' · ' + Size, False);

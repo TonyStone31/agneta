@@ -67,7 +67,7 @@ class EntryPage(private val pieces: Pieces, private val entry: Entry, private va
         if (!entry.isLogin && entry.group != "") group("Folder") { field("Folder", entry.group, copies = false, heading = false) }
         group("Files") { files() }
         group("Offered in these apps and programs") { programs() }
-        if (entry.earlier.isNotEmpty()) group("History") { earlier() }
+        if (entry.earlier.isNotEmpty()) group("Earlier values") { earlier() }
         val dates = listOf("Password from" to entry.passwordSet, "Changed" to entry.modified, "Added" to entry.created)
             .mapNotNull { (what, stamp) -> day(stamp)?.let { "$what $it" } }
         if (dates.isNotEmpty()) column.addView(pieces.label(dates.joinToString("\n"), 13f, pieces.faint).apply { setPadding(0, pieces.dp(24), 0, 0) })
@@ -95,13 +95,13 @@ class EntryPage(private val pieces: Pieces, private val entry: Entry, private va
             val size = if (attached.size > 0) "  (${Formatter.formatShortFileSize(pieces.activity, attached.size)})" else ""
             val here = filesHere[index]
             val row = LinearLayout(pieces.activity).apply { gravity = Gravity.CENTER_VERTICAL; minimumHeight = pieces.dp(48) }
-            row.addView(pieces.label(attached.name + size + if (here) "" else "\nOn the computer, comes with the next sync", 17f, if (here) pieces.ink else pieces.faint),
+            row.addView(pieces.label(attached.name + size + if (here) "" else "\nNot on this phone yet, comes with the next sync", 17f, if (here) pieces.ink else pieces.faint),
                 LinearLayout.LayoutParams(0, WRAP, 1f))
             row.isClickable = true
             row.isFocusable = true
             row.contentDescription = "Open ${attached.name}"
             row.setOnClickListener { openFile(attached) }
-            row.addView(pieces.icon(R.drawable.ui_delete, "Take off: ${attached.name}") { files.drop(attached) })
+            row.addView(pieces.icon(R.drawable.ui_delete, "Remove: ${attached.name}") { files.drop(attached) })
             addView(row, LinearLayout.LayoutParams(MATCH, WRAP))
         }
         addView(pieces.textButton("Add a file...") { files.add() }.apply {
@@ -131,7 +131,7 @@ class EntryPage(private val pieces: Pieces, private val entry: Entry, private va
     private fun LinearLayout.cardFields(card: CardFacts) {
         val brand = if (card.brand != "") ", ${card.brand}" else ""
         entry.more["cardnumber"]?.let { field("Card number$brand", it, hidden = true, types = true, shownAs = card.grouped, dots = card.masked) }
-        if (card.shownDate != "") field(if (card.isExpired) "Good through (expired)" else "Good through", card.shownDate, types = true)
+        if (card.shownDate != "") field(if (card.isExpired) "Expired" else "Expires", card.shownDate, types = true)
         entry.more["holder"]?.let { field("Name on the card", it, types = true) }
         entry.more["cardcode"]?.let { field("Security code", it, hidden = true, types = true) }
         entry.more["pin"]?.let { field("PIN", it, hidden = true, types = true) }
@@ -193,7 +193,7 @@ class EntryPage(private val pieces: Pieces, private val entry: Entry, private va
 
     private fun LinearLayout.codeField(secret: String) {
         if (Vault.codeNow(secret) == null) {
-            field("Setup key (no codes can be made from it)", secret, hidden = true)
+            field("Setup key (not valid: it gives no codes)", secret, hidden = true)
             return
         }
         val row = field("One-time code", "", copies = false, multiline = true)
@@ -235,7 +235,7 @@ class EntryPage(private val pieces: Pieces, private val entry: Entry, private va
 
     /** Behind a button, as they are many at times and seldom wanted. The newest comes first. */
     private fun LinearLayout.earlier() {
-        val button = pieces.label("Earlier values (${entry.earlier.size})", 16f, pieces.ink).apply {
+        val button = pieces.label("Show (${entry.earlier.size})", 16f, pieces.ink).apply {
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = pieces.dp(48)
@@ -273,7 +273,7 @@ class EntryPage(private val pieces: Pieces, private val entry: Entry, private va
 
 val FIELD_NAMES = mapOf("name" to "Name", "url" to "Website", "username" to "User name", "password" to "Password", "totp" to "Setup key",
     "notes" to "Notes", "group" to "Folder",
-    "holder" to "Name on the card", "cardnumber" to "Card number", "expiry" to "Good through", "cardcode" to "Security code", "pin" to "PIN",
+    "holder" to "Name on the card", "cardnumber" to "Card number", "expiry" to "Expires", "cardcode" to "Security code", "pin" to "PIN",
     "firstname" to "First name", "middlename" to "Middle name", "lastname" to "Last name", "company" to "Company", "birthday" to "Birthday",
     "email" to "Email", "phone" to "Phone", "street" to "Street", "street2" to "Street, second line", "city" to "City",
     "region" to "State or region", "postcode" to "ZIP or postal code", "country" to "Country", "passkey" to "Passkey")

@@ -41,7 +41,8 @@ type
   private
     FJob: TUnlockJob;
     FPhones: TPhones;
-    FAt, FTried: integer;     // the one being asked, and how many were not reached
+    FAt, FTried: integer;     // the one being asked, and how many gave no way in
+    FReached: boolean;        // one of them answered, even if with a no
     FPhone: TPhone;
     FOnSecret: TSecretCheck;
     FBar: TInfoBar;
@@ -54,7 +55,7 @@ type
     // In the middle of the program when Target is empty.
     procedure PositionNear(const Target: TRect);
     // Asks the first phone while the dialog is open, and the next one when it is
-    // not reached; the password works meanwhile.
+    // not reached or does not unlock; the password works meanwhile.
     // Call it before PositionNear, as it needs room.
     procedure AskPhones(const Phones: TPhones; OnSecret: TSecretCheck);
     property OnCheck: TPasswordCheck read FOnCheck write FOnCheck;
@@ -112,6 +113,7 @@ end;
 procedure TfrmPasswordInput.btnAskAgainClick(Sender: TObject);
 begin
   FTried := 0;
+  FReached := False;
   AskNow;
 end;
 
@@ -120,6 +122,7 @@ begin
   FAt := (FAt + 1) mod Length(FPhones);
   // the person chose this one, so it does not go on to another by itself
   FTried := Length(FPhones);
+  FReached := False;
   AskNow;
 end;
 
@@ -133,7 +136,7 @@ begin
   FJob := nil;
   btnAskAgain.Visible := False;
   lblNumber.Caption := '';
-  lblPhone.Caption := Format('or with the phone: looking for %s...', [FPhone.Name]);
+  lblPhone.Caption := Format('Or use the phone. Looking for %s...', [FPhone.Name]);
   FJob := TUnlockJob.Create(FPhone);
   FAskedAt := GetTickCount64;
   ShowBusy(True);
@@ -148,16 +151,16 @@ begin
     psCalling, psWaiting:
     begin
       if FJob.Connected then
-        lblPhone.Caption := Format('or with the phone: connected to %s, agreeing on a key...', [FPhone.Name])
+        lblPhone.Caption := Format('Or use the phone. %s is connected...', [FPhone.Name])
       else if GetTickCount64 - FAskedAt > 4000 then
-        lblPhone.Caption := Format('or with the phone: still looking for %s. Is it near, with Bluetooth on?', [FPhone.Name]);
+        lblPhone.Caption := Format('Or use the phone. Still looking for %s. Is it near, with Bluetooth on?', [FPhone.Name]);
       Exit;
     end;
     psNumber:
     begin
       if FBusy.Visible then
         ShowBusy(False);
-      lblPhone.Caption := Format('or with the phone: if %s shows this number, unlock there:', [FPhone.Name]);
+      lblPhone.Caption := Format('Or use the phone. If %s shows this number, unlock there:', [FPhone.Name]);
       lblNumber.Caption := FJob.Number;
       Exit;
     end;
@@ -167,14 +170,19 @@ begin
     psFailed:
     begin
       Inc(FTried);
-      if not FJob.Connected and (FTried < Length(FPhones)) then
+      FReached := FReached or FJob.Connected;
+      // a phone that says no or lost its key leaves the next one to try, unless
+      // the person picked this one; what it said stays in the strip
+      if FTried < Length(FPhones) then
       begin
+        if FJob.Connected then
+          FBar.Show(FPhone.Name + ': ' + FJob.Problem, mtWarning, [], 'check');
         FAt := (FAt + 1) mod Length(FPhones);
         AskNow;
         Exit;
       end;
       Msg := FJob.Problem;
-      if (FTried = Length(FPhones)) and (FTried > 1) and not FJob.Connected then
+      if (FTried = Length(FPhones)) and (FTried > 1) and not FReached then
         Msg := 'No phone was reached. Is one near, with Bluetooth on?';
     end;
   end;
@@ -193,7 +201,7 @@ var
 begin
   if edtPassword.Text = '' then
   begin
-    FBar.Show('Enter the master password.', mtWarning, [], 'check');
+    FBar.Show('Type the master password.', mtWarning, [], 'check');
     edtPassword.SetFocus;
     Exit;
   end;

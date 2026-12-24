@@ -90,7 +90,7 @@ begin
     FCode.ErrorCorrectionLevel := EccMEDIUM;
     FCode.Generate(FServer.Address);
     lblThen.Caption := 'Then open the file that was downloaded and tap <b>Update</b> or <b>Install</b>. A phone that is connected already stays connected.<br><br>' +
-      '<b>Not in a public Wi-Fi:</b> the download is not encrypted. Turn on the hotspot of the phone there and connect this computer to it.<br><br>' +
+      '<b>Not on public Wi-Fi:</b> the download is not encrypted. Turn on the hotspot of the phone there and connect this computer to it.<br><br>' +
       Format('If the address does not open, a firewall may be in the way: it has to let port %d (TCP) through. Or ', [FServer.Port]) + ByCable;
   end
   else

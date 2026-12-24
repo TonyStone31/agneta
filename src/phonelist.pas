@@ -21,6 +21,8 @@ type
     Phone: TPhone;
     SendAt: QWord;       // when it is called, or 0
     Merged: TBytes;      // SHA-256 of its file whose changes are in the vault now
+    Unread: TBytes;      // SHA-256 of its file that cannot be merged here; not fetched again
+    UnreadNote: string;  // and why not
     Has: string;         // the revision that arrived, or '' before the first call
     Note: string;        // what came of the last call, when it is not in sync
     App: string;         // the version of its app, 0 for an old one, '' not known
@@ -54,6 +56,8 @@ type
     // Remembers a phone after a pairing, in the place of what was known of it.
     function Keep(const APhone: TPhone): TPeer;
     procedure Drop(Peer: TPeer);
+    // The name is this computer's own for the phone; the phone is not told.
+    procedure Rename(Peer: TPeer; const AName: string);
     // When all of them are called.
     procedure SendAll(At: QWord);
     procedure ForgetMerged;
@@ -97,6 +101,8 @@ procedure TPeer.StartOver;
 begin
   SendAt := 0;
   Merged := nil;
+  Unread := nil;
+  UnreadNote := '';
   Has := '';
   Note := '';
   App := '';
@@ -206,6 +212,17 @@ begin
       Peer.Free;
       Exit;
     end;
+end;
+
+procedure TPeers.Rename(Peer: TPeer; const AName: string);
+var
+  Renamed: TPhone;
+begin
+  Renamed := Peer.Phone;
+  Renamed.Name := CleanName(AName);
+  // nothing changes here when this fails
+  SavePhone(Peer.FFileName, Renamed);
+  Peer.Phone := Renamed;
 end;
 
 procedure TPeers.SendAll(At: QWord);

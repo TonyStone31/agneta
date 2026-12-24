@@ -27,7 +27,7 @@ class CodesPage(private val pieces: Pieces, entries: List<Entry>, private val co
 
     init {
         val withCodes = entries.filter { it.codeSecret != "" && Vault.codeNow(it.codeSecret) != null }.sortedBy { it.title.lowercase() }
-        column.addView(pieces.label(if (withCodes.isEmpty()) "No entry has a one-time code yet. When a site shows a QR code for an authenticator app, take a screenshot of it. Then edit the login here and choose the picture beside the setup key."
+        column.addView(pieces.label(if (withCodes.isEmpty()) "No entry has a one-time code yet. When a site shows a QR code for an authenticator app, take a screenshot of it. Then edit the login here and tap the QR icon beside the setup key."
             else "Tap a code to copy it.", 15f, pieces.faint).apply { setPadding(pieces.dp(20), pieces.dp(8), pieces.dp(20), pieces.dp(12)) })
         for (entry in withCodes) row(entry)
     }

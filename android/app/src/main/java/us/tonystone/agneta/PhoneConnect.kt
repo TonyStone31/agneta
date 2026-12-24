@@ -10,7 +10,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.os.Build
 import android.os.SystemClock
 import java.io.Closeable
 import java.io.IOException
@@ -49,14 +48,14 @@ class PhoneConnect(private val activity: Activity, private val screen: Screen, p
 
     @SuppressLint("MissingPermission")  // the caller has asked
     fun start() {
-        key = Vault.keyNow() ?: return end("Open your passwords first, with \"Show my passwords\", then come back here to connect the other phone.")
+        key = Vault.keyNow() ?: return end("Unlock Agneta first: tap \"Show my passwords\", then come back here.")
         Vault.onLock += whenLocked
         Talks.main.postDelayed(tooLate, WAIT_MS + 60_000)
         val adapter = activity.getSystemService(BluetoothManager::class.java)?.adapter
         if (adapter?.isEnabled != true && !BuildConfig.DEBUG) return end("Bluetooth is off. Turn it on first.")
         screen.clear()
         screen.title("Looking for the other phone")
-        screen.text("Open Agneta on the other phone now. On a new one choose \"Connect a phone that has one...\". If it is set up already, open its settings and choose \"Let another phone connect this one\".")
+        screen.text("Open Agneta on the other phone now. On a new one choose \"Get my vault from another phone...\". If it is set up already, open its settings and choose \"Wait for my other phone\".")
         screen.text("It asks to be visible for two minutes; allow that. The phones are not paired in Android's settings, so neither gets anything of the other but Agneta's vault. Keep them close to each other.")
         screen.button("Cancel") { end("") }
         thread(name = "phone-pairing") {
@@ -69,7 +68,7 @@ class PhoneConnect(private val activity: Activity, private val screen: Screen, p
                     try {
                         val (open, wire) = PhoneSync.connect(activity, address)
                         line = open
-                        val made = CallPairing(wire, Build.MODEL)
+                        val made = CallPairing(wire, store.ownName)
                         activity.runOnUiThread { if (!stopped) compare(made, address) }
                         return@thread
                     } catch (_: IOException) {
@@ -89,14 +88,13 @@ class PhoneConnect(private val activity: Activity, private val screen: Screen, p
         screen.number(pairing.number.chunked(3).joinToString(" "))
         screen.text("It gets everything in your vault, the trash too, and can change it. Connect only a phone of your own.")
         screen.button("Yes, it is the same") { give(pairing, address) }
-        screen.button("No") { end("The numbers were different, so nothing was connected. Try again.") }
+        screen.button("No, it differs") { end("The numbers were different, so nothing was connected. Try again.") }
+        screen.button("Cancel") { end("") }
     }
 
     private fun give(pairing: CallPairing, address: String) {
-        screen.clear()
-        screen.title("Now confirm it on ${pairing.phone}")
-        screen.text("It asks for the number, and then for your fingerprint or face.")
-        screen.button("Cancel") { end("") }
+        // the number stays: the other phone still asks about it
+        screen.answered("Now confirm it on ${pairing.phone}. It asks for the number, and then for your fingerprint or face.") { end("") }
         val mine = key?.copyOf() ?: return end("")
         thread(name = "phone-pairing") {
             val secret = Crypto.random(Crypto.SECRET)
@@ -105,7 +103,10 @@ class PhoneConnect(private val activity: Activity, private val screen: Screen, p
                 pairing.sendSecret(id, secret)
                 // only now, so that a pairing that was given up leaves nothing in the vault
                 Vault.addComputer(activity, mine.copyOf(), id, secret)
-                store.savePhone(pairing.phone, id, pairing.channelKey, address)
+                for (old in store.savePhone(pairing.phone, id, pairing.channelKey, address)) {
+                    Vault.forgetCame(activity, old)
+                    PhoneSync.notes.remove(old.mark)
+                }
                 runCatching { line?.close() }
                 // the other phone calls back when something changes there
                 activity.runOnUiThread { ListenService.start(activity); PhoneSync.kick(activity, true) }

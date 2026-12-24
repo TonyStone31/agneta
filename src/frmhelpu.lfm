@@ -58,7 +58,7 @@ object frmHelp: TfrmHelp
       Top = 6
       Width = 120
       Anchors = [akTop, akRight]
-      Caption = 'Got it'
+      Caption = 'Close'
       TabOrder = 0
       OnClick = btnCloseClick
     end

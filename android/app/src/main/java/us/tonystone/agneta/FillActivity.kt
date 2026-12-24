@@ -237,7 +237,7 @@ class FillActivity : OpenActivity() {
         if (fitting.isEmpty()) return startDraft(wanted.typedUser, password)
         // it can be a page to change the password of a login that is there
         val names = fitting.map { listOf(it.title, it.user).filter { s -> s != "" }.joinToString("\n") } + "None of them, a new login"
-        ask(AlertDialog.Builder(this).setTitle("Change the password of").setItems(names.toTypedArray()) { _, i ->
+        ask(AlertDialog.Builder(this).setTitle("Change the password of which login?").setItems(names.toTypedArray()) { _, i ->
             fitting.getOrNull(i)?.let { renew(it, password) } ?: startDraft(wanted.typedUser, password)
         })
     }
@@ -266,7 +266,7 @@ class FillActivity : OpenActivity() {
         if (old != "") {
             @Suppress("DEPRECATION")
             wanted.password?.let { values.setValue(it, AutofillValue.forText(old)) }
-            Toast.makeText(this, "Agneta has the new password now. Send the page too. The old one is in the history of the login.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Agneta has the new password. Now submit the page so the site has it too. The old one is kept under Earlier values.", Toast.LENGTH_LONG).show()
         }
         handOver(values.build())
     }
@@ -281,7 +281,7 @@ class FillActivity : OpenActivity() {
         }
         val screen = Screen(this)
         root.addView(screen.view, LinearLayout.LayoutParams(MATCH, MATCH))
-        screen.title("Keep this login?")
+        screen.title("Save this login?")
         screen.text(listOf(name, typed.user).filter { it != "" }.joinToString("\n"))
         val isClaimed = wanted.claimed != ""
         if (isClaimed) screen.text("It was typed into the app ${wanted.app}. The app says that it showed ${wanted.claimed}, which Agneta cannot check.")
@@ -291,13 +291,13 @@ class FillActivity : OpenActivity() {
             else ask(AlertDialog.Builder(this).setTitle("Replace the password of \"${entry.title}\"?").setMessage("Only do this when you changed it in that app just now.")
                 .setPositiveButton("Replace") { _, _ -> replace() }.setNegativeButton("Cancel", null))
         }
-        screen.button(if (ofUser.isEmpty()) "Keep it" else "Keep it as a new login") { if (isClaimed) startDraft(typed.user, typed.password) else save(newDraft(typed.user, typed.password)) }
+        screen.button(if (ofUser.isEmpty()) "Save it" else "Save it as a new login") { if (isClaimed) startDraft(typed.user, typed.password) else save(newDraft(typed.user, typed.password)) }
         screen.button("Not now") { finish() }
-        if (ofUser.isNotEmpty()) screen.text("The old password stays in the history of the login.")
+        if (ofUser.isNotEmpty()) screen.text("The old password is kept under Earlier values.")
     }
 
     private fun saved() {
-        Toast.makeText(this, if (store.computers.isEmpty()) "Saved." else "Saved. The computer fetches it with the next sync.", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, if (store.others.isEmpty()) "Saved." else "Saved. It goes to your other devices with the next sync.", Toast.LENGTH_SHORT).show()
         finish()
     }
 

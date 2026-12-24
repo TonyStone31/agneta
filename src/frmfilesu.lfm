@@ -97,8 +97,8 @@ object frmFiles: TfrmFiles
         BorderSpacing.Left = 6
         BorderSpacing.Top = 7
         BorderSpacing.Bottom = 7
-        Caption = 'Delete...'
-        Hint = 'Take the file out of this entry and the vault (Delete)'
+        Caption = 'Remove...'
+        Hint = 'Remove the file from this entry and the vault (Delete)'
         ShowHint = True
         TabOrder = 2
         OnClick = btnDeleteClick
@@ -122,13 +122,13 @@ object frmFiles: TfrmFiles
         Left = 471
         Height = 34
         Top = 7
-        Width = 192
+        Width = 216
         Align = alRight
         BorderSpacing.Left = 6
         BorderSpacing.Top = 7
         BorderSpacing.Right = 12
         BorderSpacing.Bottom = 7
-        Caption = 'Open with the system'
+        Caption = 'Open with another program'
         Hint = 'Open the file with the program your system has for it'
         ShowHint = True
         TabOrder = 1

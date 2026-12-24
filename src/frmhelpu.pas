@@ -47,7 +47,7 @@ uses
   {$R *.lfm}
 
 const
-  Titles: array[THelpTopic] of string = ('One-time codes', 'Making a password', 'Password audit', 'Saving a login');
+  Titles: array[THelpTopic] of string = ('One-time codes', 'Make a password', 'Check my passwords', 'Saving a login');
   Texts: array[THelpTopic] of string = (
     // htCodes
     '<p>Some sites ask for <b>6 digits from an app</b> after the password. Agneta is such an app: it makes the same digits as Google Authenticator ' +
@@ -63,7 +63,8 @@ const
     '<li>Take a <b>different one</b> for every site, so a leak on one opens no other.</li></ul>' +
     '<p>Passwords you copied or used stay in the list on this page, in case a sign-up went wrong.</p>',
     // htAudit
-    '<p>These passwords should be changed, the most urgent first:</p>' + '<ul><li><b>Shared:</b> more than one site has the same one. A leak on one opens the others.</li>' +
+    '<p>These passwords should be changed, the most urgent first:</p>' +
+    '<ul><li><b>Reused:</b> more than one login has the same password. A leak at one site opens the others.</li>' +
     '<li><b>Weak:</b> a computer guesses it quickly.</li>' + '<li><b>Old:</b> unchanged for longer than the settings allow.</li></ul>' +
     '<p>The key at the end of a row opens the page where that password is changed. The check is done on this computer alone.</p>',
     // htSaveLogin
@@ -72,7 +73,7 @@ const
     '<li>Is the account made? <b>Save</b>.</li></ol>' +
     '<p>Not sure yet? <b>Not yet</b> keeps it here. Sign in with it once: Agneta offers the new login there too, and then you save it.</p>' +
     '<p>Browsers do not reveal a password you type yourself, so type it here once more.</p>' +
-    '<p><b>Not for this site</b> ends the questions for it. Settings, "Sites not asked about", takes that back.</p>');
+    '<p><b>Never for this site</b> ends the questions for it. Settings, "Sites Agneta skips", takes that back.</p>');
 
 var
   Window: TfrmHelp;

@@ -15,7 +15,7 @@ class Importer(private val activity: MainActivity, private val ask: (AlertDialog
     private fun box(title: String, text: String) = AlertDialog.Builder(activity).setTitle(title).setMessage(text)
     private fun say(text: String) = ask(box("Import from LastPass", text).setPositiveButton("OK", null))
 
-    fun begin() = ask(box("Import from LastPass", "First export your passwords in LastPass, preferably on its web site: there, under Advanced options, choose Export. " +
+    fun begin() = ask(box("Import from LastPass", "First export your passwords in LastPass, preferably on its website: there, under Advanced options, choose Export. " +
         "It saves a CSV file with every password readable, not locked.\n\nChoose that file next. Once Agneta has checked it, delete the file.")
         .setPositiveButton("Choose the file...") { _, _ ->
             runCatching { activity.startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), CODE) }
@@ -76,8 +76,8 @@ class Importer(private val activity: MainActivity, private val ask: (AlertDialog
             if (activity.isDestroyed) return@addExport
             if (problem != null) return@addExport say("Nothing was added. $problem")
             done()
-            val turned = if (counts.getOrElse(1) { 0 } > 0) " Of them, ${counts[1]} were bank cards or addresses in LastPass's notes and are bank cards and people now." else ""
-            val text = "Added: ${counts[0]}.$turned The vault was compared with the export, and every field matches.\n\nThe CSV holds all passwords in plain text: delete it now. " +
+            val turned = if (counts.getOrElse(1) { 0 } > 0) " ${counts[1]} of the notes were bank cards or addresses. They are now bank card and person entries." else ""
+            val text = "Added: ${counts[0]}.$turned The vault was compared with the export, and every field matches.\n\nThe CSV file holds every password unencrypted. Delete it now. " +
                 "Attachments are not in it." + if (odd.isEmpty()) "" else "\n\nWorth a look, because the rows are unusual:\n" + odd.take(20).joinToString("\n")
             ask(box("Import from LastPass", text)
                 .setPositiveButton("Delete the CSV") { _, _ -> delete(file) }

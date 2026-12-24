@@ -52,7 +52,7 @@ const
   SimpleTrue = 21;
   Deepest = 16;
   CutShort = 'The data from the security key is cut short.';
-  Unexpected = 'The security key sent something else than expected.';
+  Unexpected = 'The security key gave an answer Agneta did not expect. Take it out, put it in again and try once more.';
 
 function Head(Major: byte; Argument: qword): TBytes;
 var

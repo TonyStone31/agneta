@@ -100,7 +100,7 @@ abstract class OpenActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        if (!isFinishing && Vault.entries == null && !asked && Talks.ask == null && store.opens(Vault.sealed(this)) != null) unlockWithFinger()
+        if (!isFinishing && Vault.entries == null && !asked && Talks.ask == null && store.opensHere(Vault.sealed(this)) != null) unlockWithFinger()
     }
 
     override fun onPause() {
@@ -165,7 +165,7 @@ abstract class OpenActivity : Activity() {
             return
         }
         screen.text(if (problem != "") problem else "The vault is locked.")
-        if (store.opens(Vault.sealed(this)) != null) screen.button("Unlock with your fingerprint or face") { unlockWithFinger() }
+        if (store.opensHere(Vault.sealed(this)) != null) screen.button("Unlock with your fingerprint or face") { unlockWithFinger() }
         val keys = if (nfc != null) Vault.securityKeys(this) else null
         if (keys != null) screen.button("Unlock with your security key") { startKey(keys.second) }
         val password = EditText(this).apply {
@@ -194,18 +194,18 @@ abstract class OpenActivity : Activity() {
     private fun unlockWithFinger() {
         if (busy) return
         asked = true
-        val opener = store.opens(Vault.sealed(this)) ?: return
+        val opener = store.opensHere(Vault.sealed(this)) ?: return
         val cipher = try {
             opener.cipherToRead()
         } catch (_: KeyPermanentlyInvalidatedException) {
             store.loseKeys()
             val names = store.withoutKey.joinToString(", ") { it.name }
-            showLocked("The fingerprints or faces on this phone changed, so Android threw the keys away. Use the master password, and turn on your fingerprint or face again in the settings." +
+            showLocked("The fingerprints or faces on this phone changed, so Android erased the key that Agneta kept. Use the master password, and turn on your fingerprint or face again in the settings." +
                 if (names == "") "" else "\n\nYour passwords still go back and forth with $names. To unlock a computer with this phone again, connect the phone once more from Phone in the computer's menu.")
             return
         }
         finger = CancellationSignal().also {
-            askFinger(this, "Open your passwords", "", "", cipher, it) { unlocked, problem ->
+            askFinger(this, "Unlock Agneta", "", "", cipher, it) { unlocked, problem ->
                 if (unlocked == null) {
                     if (Vault.entries == null && problem != "") showLocked(problem)
                 } else {
@@ -217,7 +217,7 @@ abstract class OpenActivity : Activity() {
                             // a copy from before the finger was set up the last time
                             if (opener is Store.Computer) throw e
                             store.forget(opener)
-                            throw VaultException("Your fingerprint or face does not open this copy of the vault. Use the master password, and turn it on again in the settings.")
+                            throw VaultException("Your fingerprint or face does not open this copy of the vault. Use the master password, then turn on your fingerprint or face again in the settings.")
                         } finally {
                             secret.fill(0)
                         }
@@ -296,7 +296,7 @@ abstract class OpenActivity : Activity() {
         val attempt = ++Vault.tries
         showLocked("")
         thread(name = "open") {
-            val result = runCatching { read(Vault.sealed(this) ?: throw VaultException("The file with the passwords cannot be read.")) }
+            val result = runCatching { read(Vault.sealed(this) ?: throw VaultException("The vault file cannot be read.")) }
             runOnUiThread {
                 // locked again while it was being opened, or tried again
                 if (round != Vault.round || attempt != Vault.tries) return@runOnUiThread

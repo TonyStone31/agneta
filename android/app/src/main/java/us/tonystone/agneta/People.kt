@@ -224,7 +224,7 @@ class People(private val context: Context) {
 
         /** Syncs with one person. On the main thread; done gets words for the screen. */
         fun sync(context: Context, person: Person, done: (String) -> Unit) {
-            if (Vault.entries == null) return done("Open your passwords first.")
+            if (Vault.entries == null) return done("Unlock Agneta first.")
             if (!busy.compareAndSet(false, true)) return done("A sync is going on already.")
             val app = context.applicationContext
             thread(name = "people") {
@@ -232,19 +232,19 @@ class People(private val context: Context) {
                     val (line, wire) = PhoneSync.connect(app, person.address)
                     val count = line.use { People(app).call(wire, person) }
                     notes[person.mark] = ""
-                    if (count == 0) "Nothing is shared with ${person.name} yet. Share a group with them first." else "${person.name} and you have the same now."
+                    if (count == 0) "Nothing is shared with ${person.name} yet. Share a group with them first." else "${person.name} is up to date."
                 } catch (_: NotOpenThere) {
-                    "Agneta is not open on ${person.name}'s phone. Ask them to open their passwords, then try again."
+                    "Agneta is locked on ${person.name}'s phone. Ask them to unlock it, then try again."
                 } catch (_: UnknownHere) {
                     "${person.name}'s phone no longer knows this one. Forget them here and connect again."
                 } catch (e: VaultException) {
                     "The sync with ${person.name} stopped: ${e.message}"
                 } catch (e: Exception) {
                     android.util.Log.i("Agneta", "sync with a person ended: $e")
-                    "${person.name}'s phone did not answer. It has to be near, with Bluetooth on and Agneta open."
+                    "${person.name}'s phone did not answer. It has to be near, with Bluetooth on and Agneta unlocked."
                 }
                 busy.set(false)
-                if (!words.endsWith("now.")) notes[person.mark] = words
+                if (!words.endsWith("up to date.")) notes[person.mark] = words
                 Talks.changed()
                 Talks.main.post { done(words) }
             }
@@ -253,7 +253,7 @@ class People(private val context: Context) {
         /** The answering side of a person's pairing, from the listener. */
         fun pair(context: Context, wire: Wire, first: ByteArray, from: String) {
             val ask = waiting ?: return
-            val pairing = Pairing(wire, first, android.os.Build.MODEL, PERSON_PAIRING)
+            val pairing = Pairing(wire, first, Store(context).ownName, PERSON_PAIRING)
             val sent = java.util.concurrent.CompletableFuture<Pair<ByteArray, ByteArray>>()
             thread(name = "person-pairing") { runCatching { pairing.receiveSecret() }.onSuccess(sent::complete).onFailure(sent::completeExceptionally) }
             if (!ask(pairing)) return

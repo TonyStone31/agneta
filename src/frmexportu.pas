@@ -95,13 +95,13 @@ begin
   end;
   try
     chkFiles.Enabled := Count > 0;
-    chkFiles.Caption := Format('Save the attachments too (%d)', [Count]);
+    chkFiles.Caption := Format('Save the attached files too (%d)', [Count]);
     if (Count > 0) and not chkFiles.Checked then
-      Missing.Insert(0, Format('Attachments: %d, unless you tick them above.', [Count]));
+      Missing.Insert(0, Format('Attached files: %d, unless you tick them above.', [Count]));
     Html := '<p class="warn"><b>Anybody who gets this file can read all your passwords.</b> It is not encrypted. ' +
       'Do not mail it or keep it in a folder that is synced, and delete it once the other program has it.</p>';
     if chkFiles.Checked then
-      Html := Html + '<p>The attachments go into a folder beside the file. They are not encrypted there either.</p>';
+      Html := Html + '<p>The attached files go into a folder beside the file. They are not encrypted there either.</p>';
     if Missing.Count > 0 then
     begin
       Html := Html + '<h3>What does not come along</h3><ul>';
@@ -125,7 +125,7 @@ begin
     Exit;
   end;
   if edtPassword.Text = '' then
-    Problem := 'Enter the master password.';
+    Problem := 'Type the master password.';
   FBar.Show(Problem, mtWarning, [], 'check');
   edtPassword.SelectAll;
   edtPassword.SetFocus;

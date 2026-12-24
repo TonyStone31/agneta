@@ -44,6 +44,10 @@ type
     FNoteUntil: QWord;
     // while the phone is asked to let this computer in
     FFetchAt, FWaitUntil: QWord;
+    // the person chose the master password over Allow on the phone
+    FUseMaster: boolean;
+    procedure ShowFetching;
+    function PhoneName: string;
     procedure Note(const AText: string);
     function LetIn: boolean;
     procedure StartLooking;
@@ -135,19 +139,26 @@ begin
   else if Vault <> nil then
     // the master password then
     ModalResult := mrOk
+  else if FFetch <> nil then
+  begin
+    // the vault is still on its way; the window closes when it is here
+    FUseMaster := True;
+    btnNext.Visible := False;
+    lblState.Caption := 'Getting your passwords from the phone. Then type your master password.';
+  end
   else if (FJob <> nil) and (FJob.Step = psNumber) then
   begin
     FJob.Confirm;
     btnNext.Visible := False;
     btnDifferent.Visible := False;
-    lblState.Caption := 'Say yes on the phone too, with your fingerprint or face.';
+    lblState.Caption := 'Now confirm it on the phone, with your fingerprint or face.';
   end;
 end;
 
 procedure TfrmPhone.btnDifferentClick(Sender: TObject);
 begin
   ShowSteps;
-  Note('Nothing was set up. Somebody may be in between; try again in another place.');
+  Note('The numbers differ, so nothing was connected. Somebody may be listening in. Try again somewhere else.');
 end;
 
 // The vault has a way in for this computer, which the phone put there.
@@ -172,7 +183,7 @@ end;
 procedure TfrmPhone.ShowSteps;
 begin
   lblSteps.Caption := '<b>1.</b> Pair the phone with this computer in the Bluetooth settings, as you would a headset.<br><br>' +
-    '<b>2.</b> In Agneta on the phone, tap <b>Connect a computer with Agneta</b>. With your passwords there already, it is under <b>Settings</b>.';
+    '<b>2.</b> In Agneta on the phone, tap <b>Connect a computer</b> under <b>Settings</b>. On a phone without passwords yet, it is <b>Get my vault from a computer</b> on the first screen.';
   btnNext.Visible := False;
   btnDifferent.Visible := False;
   nbPages.PageIndex := pgSteps.PageIndex;
@@ -192,11 +203,31 @@ begin
   else if FJob.NoPhone then
     lblSearch.Caption := 'No phone is paired with this computer yet. Pair it in the Bluetooth settings, then come back here.'
   else if FJob.Answer = paNotWaiting then
-    lblSearch.Caption := Format('Found %s, but Agneta there is not waiting. Tap Connect a computer with Agneta on the phone.', [Names])
+    lblSearch.Caption := Format('Found %s, but Agneta there is not waiting. Tap Connect a computer on the phone.', [Names])
   else if FJob.Answer = paAway then
     lblSearch.Caption := Format('Looking for %s... Is it near, with Bluetooth on?', [Names])
   else
     lblSearch.Caption := Format('Looking for %s...', [Names]);
+end;
+
+// The phone asks about Allow as soon as the numbers agree, so the computer says
+// so then, and the master password is a way on from the start.
+procedure TfrmPhone.ShowFetching;
+begin
+  lblCompare.Caption := 'Getting your passwords from the phone...';
+  lblNumber.Visible := False;
+  lblState.Caption := Format('On %s, tap Allow, and this computer opens them with the phone. Or use your master password instead.', [PhoneName]);
+  btnNext.Caption := 'Use my master password';
+  btnNext.AutoSize := True;
+  btnNext.Visible := True;
+end;
+
+// The name the phone gave, once it has answered; one without a name is 'phone'.
+function TfrmPhone.PhoneName: string;
+begin
+  Result := 'the phone';
+  if (FJob <> nil) and (FJob.Phone.Name <> '') and (FJob.Phone.Name <> 'phone') then
+    Result := FJob.Phone.Name;
 end;
 
 // Says why it starts over, and leaves time to read that.
@@ -212,6 +243,7 @@ begin
   FJob := nil;
   FFetch.Drop;
   FFetch := nil;
+  FUseMaster := False;
   FJob := TPairingJob.Create(Known);
   tmrLook.Enabled := True;
 end;
@@ -236,10 +268,12 @@ begin
       // nothing comes when the phone has the same as this computer
       if (FFetch.Step = psDone) and (FFetch.Theirs <> nil) then
         Vault := FFetch.Theirs;
-      if LetIn or (GetTickCount64 > FWaitUntil) then
+      if LetIn or FUseMaster or (GetTickCount64 > FWaitUntil) then
       begin
         if LetIn then
           Diag('Phone: the vault is here, and the phone let this computer in.')
+        else if FUseMaster then
+          Diag('Phone: the vault is here; the master password was chosen over Allow.')
         else
           Diag('Phone: the vault is here; no answer to Allow on the phone.');
         tmrLook.Enabled := False;
@@ -251,11 +285,6 @@ begin
       FFetch := nil;
       FFetchAt := GetTickCount64 + 2000;
       lblCompare.Caption := 'Your passwords are here.';
-      lblNumber.Visible := False;
-      lblState.Caption := 'On the phone, tap Allow, and this computer opens them with the phone. Or use your master password instead.';
-      btnNext.Caption := 'Use my master password';
-      btnNext.AutoSize := True;
-      btnNext.Visible := True;
     end;
     Exit;
   end;
@@ -266,7 +295,7 @@ begin
       if nbPages.PageIndex = pgNumber.PageIndex then
       begin
         ShowSteps;
-        Note('The phone stopped. Tap "Connect a computer with Agneta" there again.');
+        Note('The phone stopped. Tap "Connect a computer" there again.');
       end
       else if GetTickCount64 < FNoteUntil then
         Exit
@@ -275,11 +304,11 @@ begin
     psNumber:
       if nbPages.PageIndex <> pgNumber.PageIndex then
       begin
-        lblCompare.Caption := 'Does the phone show this number too?';
+        lblCompare.Caption := Format('Does %s show this number too?', [PhoneName]);
         lblNumber.Caption := Copy(FJob.Number, 1, 3) + ' ' + Copy(FJob.Number, 4, 3);
         lblNumber.Visible := True;
         lblState.Caption := '';
-        btnNext.Caption := 'It is the same';
+        btnNext.Caption := 'Yes, it is the same';
         btnNext.Visible := True;
         btnDifferent.Visible := True;
         nbPages.PageIndex := pgNumber.PageIndex;
@@ -295,7 +324,7 @@ begin
       begin
         if Vault = nil then
         begin
-          lblState.Caption := 'Getting your passwords from the phone...';
+          ShowFetching;
           FWaitUntil := GetTickCount64 + 180000;
           FFetch := TSendJob.Create(Phone, nil, nil);
         end

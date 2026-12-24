@@ -51,7 +51,7 @@ class Keyboard(private val activity: Activity, private val ask: (AlertDialog.Bui
             picked = null
             wish = null
             say("$name did not answer", "Is it on, with Bluetooth? If it was paired with this phone before, but not as a keyboard, " +
-                "remove the phone there and here in the Bluetooth settings and choose \"Pair a new computer\".")
+                "remove the pairing in the Bluetooth settings of both, then choose \"Pair a new computer\" here.")
         }
     }
     private val noAnswer = Runnable { if (!ready) notPossible() }
@@ -95,7 +95,7 @@ class Keyboard(private val activity: Activity, private val ask: (AlertDialog.Bui
         if (code != CODE) return
         if (wish == null && !pairing) return
         if (PERMISSIONS.all { activity.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) start(false)
-        else say("Not allowed", "Without the permission for nearby devices the phone cannot be a keyboard.")
+        else say("Not allowed", "Without the permission for nearby devices the phone cannot be a keyboard. $ALLOW_IT")
     }
 
     fun discoverableAnswered(code: Int, result: Int) {
@@ -124,7 +124,7 @@ class Keyboard(private val activity: Activity, private val ask: (AlertDialog.Bui
 
     private fun notPossible() {
         letGo()
-        say("Not on this phone", "Its maker left out what Android needs to be a Bluetooth keyboard.")
+        say("Not possible on this phone", "This phone cannot act as a Bluetooth keyboard.")
     }
 
     private fun begin() {
@@ -210,7 +210,7 @@ class Keyboard(private val activity: Activity, private val ask: (AlertDialog.Bui
                 "2. On the computer, open the Bluetooth settings, add a device and choose \"${adapter?.name}\".\n" +
                 "3. Compare the number both show.\n\n" +
                 "Pair it from here, not from the phone's Bluetooth settings, or the computer does not see a keyboard.")
-            .setPositiveButton("Continue") { _, _ ->
+            .setPositiveButton("Next") { _, _ ->
                 activity.startActivityForResult(Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE).putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, 180), CODE)
             })
     }
@@ -243,7 +243,7 @@ class Keyboard(private val activity: Activity, private val ask: (AlertDialog.Bui
         val line = lineTo(device)
         when {
             line == Line.OPEN || device.bondState != BluetoothDevice.BOND_BONDED ->
-                say("Not typed", "The connection to ${nameOf(device)} is not encrypted. Remove the phone there and the computer here in the Bluetooth settings, then pair them again.")
+                say("Not typed", "The connection to ${nameOf(device)} is not encrypted. Remove the pairing in the Bluetooth settings of both, then pair them again.")
             line == Line.WEAK && device != weakAccepted ->
                 warn(device, "Android reports an older, weaker encryption for this connection. $WARNING") { weakAccepted = device; send(now, device) }
             line != Line.WEAK && !agreed.getBoolean(device.address, false) ->
@@ -268,7 +268,7 @@ class Keyboard(private val activity: Activity, private val ask: (AlertDialog.Bui
         val mine = profile ?: return
         typist.execute {
             val done = now.text.all { press(mine, device, it) }
-            main.post { if (done) toast("${now.name} typed on ${nameOf(device)}") else say("It broke off", "Not all of it was typed on ${nameOf(device)}.") }
+            main.post { if (done) toast("${now.name} typed on ${nameOf(device)}") else say("Typing stopped", "Only part of it was typed on ${nameOf(device)}. Clear the box there and try again.") }
         }
     }
 

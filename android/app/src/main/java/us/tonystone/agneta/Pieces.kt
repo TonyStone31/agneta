@@ -14,6 +14,8 @@ import android.widget.TextView
 
 const val MATCH = LinearLayout.LayoutParams.MATCH_PARENT
 const val WRAP = LinearLayout.LayoutParams.WRAP_CONTENT
+/** After a second no Android does not ask again, so the words say where the permission is given. */
+const val ALLOW_IT = "Allow it in Android's settings, under Apps, Agneta, Permissions."
 
 /** What the pages with the passwords are put together from. */
 class Pieces(val activity: Activity) {

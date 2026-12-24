@@ -24,7 +24,7 @@ object frmPhoneApp: TfrmPhoneApp
     BorderSpacing.Left = 20
     BorderSpacing.Top = 16
     BorderSpacing.Right = 20
-    Caption = '<b>Point the phone''s camera at this code</b> and open the address. Phone and computer have to be in the same Wi-Fi.'
+    Caption = '<b>Point the phone''s camera at this code</b> and open the address. Phone and computer have to be on the same Wi-Fi.'
     WordWrap = True
   end
   object pbCode: TPaintBox

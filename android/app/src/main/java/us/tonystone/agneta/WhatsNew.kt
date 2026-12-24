@@ -15,8 +15,8 @@ object WhatsNew {
         val now = BuildConfig.VERSION_NAME
         if (seen == now) return
         prefs.edit().putString("seen", now).apply()
-        // a new install has nothing that changed
-        if (seen == null && !Store(activity).isPaired) return
+        // a new install has nothing that changed, whether or not something is connected by now
+        if (seen == null) return
         val lines = runCatching { activity.assets.open("whatsnew").bufferedReader().readLines() }.getOrNull() ?: return
         if (lines.firstOrNull()?.trim() != now) return
         // only this version's, up to the line with the one before

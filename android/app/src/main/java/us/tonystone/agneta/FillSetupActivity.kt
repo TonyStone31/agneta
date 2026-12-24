@@ -37,7 +37,7 @@ class FillSetupActivity : Activity() {
         screen.title("Fill in your logins")
         screen.text("Agneta can fill in user names and passwords in apps and in the browser, and keep new ones.")
         val isChosen = isOn(this)
-        step(1, "Agneta fills in on this phone", isChosen)
+        step(1, "Make Agneta the autofill service", isChosen)
         if (!isChosen) {
             screen.text("Choose Agneta in the list that comes, and confirm it.")
             screen.button("Choose Agneta...") {
@@ -53,7 +53,7 @@ class FillSetupActivity : Activity() {
                 screen.text("$name does not say whether it asks Agneta. If nothing comes there, update it or use another browser.")
                 continue
             }
-            step(number++, "$name asks Agneta", asks)
+            step(number++, "Let $name use Agneta", asks)
             if (asks) continue
             screen.text("$name still uses its own password manager. In its settings choose \"Autofill services\", then \"Autofill using another service\", and let it start again.")
             screen.button("Open the settings of $name") { open(Apps.settingsOf(this, browser)) }

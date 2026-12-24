@@ -350,7 +350,7 @@ begin
   if not IsPasswordVault(Data) or (Length(Data) < PasswordVaultHeaderSize + TagSize) then
     raise EVaultLocked.Create('This is not an Agneta vault, or it is cut short.');
   Result := OpenWith(KeyFromPassword(Password, Copy(Data, 7, KdfSize)), Copy(Data, 7 + KdfSize, MaxInt), Copy(Data, 0, PasswordVaultHeaderSize),
-    'Wrong password, or the vault file is damaged.');
+    'That is not the master password.');
 end;
 
 function OpenFirstVault(const Data: TBytes; const Password: string): TBytes;
@@ -367,7 +367,7 @@ begin
     Result := Cipher.DoFinal(Copy(Data, 32, MaxInt));
   except
     on Exception do
-      raise EVaultLocked.Create('Wrong password, or the vault file is damaged.');
+      raise EVaultLocked.Create('That is not the master password.');
   end;
 end;
 
@@ -453,7 +453,7 @@ var
   Kdf: TBytes;
 begin
   Kdf := Copy(Lock.Password, 0, KdfSize);
-  Lock.DataKey := OpenDataKey(KeyFromPassword(Password, Kdf), Copy(Lock.Password, KdfSize, MaxInt), Kdf, 'Wrong password, or the vault file is damaged.');
+  Lock.DataKey := OpenDataKey(KeyFromPassword(Password, Kdf), Copy(Lock.Password, KdfSize, MaxInt), Kdf, 'That is not the master password.');
 end;
 
 function Strengthen(var Lock: TVaultLock; const Password: string): boolean;
@@ -556,7 +556,7 @@ end;
 
 function OpenBlob(const Data, Key: TBytes; const Name: string): TBytes;
 const
-  Damaged = 'The attachment file is damaged.';
+  Damaged = 'The attached file is damaged.';
 begin
   if StartsWith(Data, BlobMagic) then
     Exit(OpenTwice(Key, Copy(Data, Length(BlobMagic), MaxInt), BytesOf(BlobMagic + Name), Damaged));

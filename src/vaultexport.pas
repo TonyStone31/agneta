@@ -538,7 +538,7 @@ begin
     Inc(Programs, Ord(Length(Entry.Programs) > 0));
     Inc(NoteURLs, Ord((Entry.Kind <> ekLogin) and (Entry[efURL] <> '')));
   end;
-  Add(Trash, 'Deleted entries: %d. Restore those you want to take along.');
+  Add(Trash, 'Entries in the trash: %d. Restore those you want to take along.');
   if FFormat = xfCsv then
   begin
     Add(Earlier, 'Earlier passwords and other earlier values: %d.');

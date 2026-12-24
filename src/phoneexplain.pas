@@ -174,7 +174,7 @@ var
 begin
   Steps := '';
   Add(ByYou('Pair the two over Bluetooth', 'Use the Bluetooth settings of the system, the same way you would add a headset.'));
-  Add(OnPhone('Wait for the computer', 'In the Agneta app, tap <b>Connect a computer with Agneta</b>.'));
+  Add(OnPhone('Wait for the computer', 'In the Agneta app, tap <b>Connect a computer</b>.'));
   Add(OnComputer('Start', 'In the menu of Agneta, choose <b>Phone</b> and click <b>Connect a phone</b>.'));
   Add(OnBoth(Card('Makes a key', 'One half stays secret here.'), ''));
   Add(Message('the other halves<br>of the two keys', True, True));
@@ -202,7 +202,7 @@ var
 
 begin
   Steps := '';
-  Add(OnComputer('You click', '<b>Unlock with the phone</b>. Agneta makes a new key for this one time.'));
+  Add(OnComputer('You click', '<b>Unlock with your phone</b>. Agneta makes a new key for this one time.'));
   Add(Message('a request that only<br>this computer can make', True, False));
   Add(BothShow('4827'));
   Add(OnPhone('Touch the sensor', 'Only if you asked for this and the number is the same.'));
@@ -221,8 +221,8 @@ begin
     '<div class="ask"><h3 class="good">This never does</h3><ul><li>your master password</li><li>your fingerprint</li><li>a password that can be read</li><li>the key of the open vault</li></ul></div></div>'
     + '<p>The two talk directly over Bluetooth. There is no account, no server and no Internet in between.</p>' + '<h2>What each one keeps</h2><table>' +
     '<tr><td class="name pc">Computer</td><td>The vault file with both small safes, and a note of which phone to ask. The note opens nothing by itself.</td></tr>' +
-    '<tr><td class="name phone">Phone</td><td>What opens small safe&nbsp;2. It is locked by the phone''s own key storage, which opens it once for each check of your fingerprint or face. ' +
-    'If you want your passwords there too, it keeps a copy of the locked vault file, which opens with your fingerprint or face, or the master password.</td></tr></table>';
+    '<tr><td class="name phone">Phone</td><td>What opens small safe&nbsp;2. It is locked by the phone''s own key storage, which opens it once for each check of your fingerprint or face. '
+    + 'If you want your passwords there too, it keeps a copy of the locked vault file, which opens with your fingerprint or face, or the master password.</td></tr></table>';
 end;
 
 function WhatIf: string;
@@ -242,7 +242,7 @@ begin
   Add(Question('... the phone is off, or not here?', '<p>Type the master password. It works without the phone, always. So do not forget it.</p>'));
   Add(Question('... somebody else adds a fingerprint or face to the phone?',
     '<p>Then Android destroys the key that guards what opens small safe&nbsp;2, and the phone opens nothing anymore. ' +
-    'The same happens when you add one yourself. Unlock with the master password and set the phone up again.</p>'));
+    'The same happens when you add one yourself. Unlock with the master password and connect the phone again.</p>'));
   Add(Question('... the phone shows a request I did not make?', '<p>Cancel it. The vault stays locked. Do the same when the numbers differ. ' +
     'Somebody may be at your computer, so take a look.</p>'));
   Add(Question('... somebody records the radio?', '<p>The recording is of no use. Every unlock has new keys, which both sides throw away afterwards, ' +

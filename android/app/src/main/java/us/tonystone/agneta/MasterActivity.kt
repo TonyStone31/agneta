@@ -157,10 +157,10 @@ class MasterActivity : Activity() {
     /** The password twice, checked as the computer does. */
     private fun askNew(title: String, text: String, button: String, withOld: Boolean = false, done: (String) -> Unit) {
         page(title, text)
-        val old = field("Master password now", false)
+        val old = field("Current master password", false)
         if (withOld) screen.view(old)
         val first = field(if (withOld || key != null) "New master password" else "Master password", false)
-        val second = field("The same once more", true)
+        val second = field("Type it again", true)
         val meter = StrengthBar(pieces)
         val strength = note()
         val same = note()
@@ -193,13 +193,13 @@ class MasterActivity : Activity() {
                 at.post { startTyping(at); at.error = text }
             }
             when {
-                withOld && old.text.isEmpty() -> wrong("Type the master password of now first.", old)
+                withOld && old.text.isEmpty() -> wrong("Type the current master password first.", old)
                 // counted as the computer counts them
                 password.toByteArray().size < LEAST -> wrong("The master password needs at least $LEAST characters.", first)
                 password != second.text.toString() -> wrong("The two passwords differ.", second)
                 bits < ENOUGH_BITS && warnedAbout != password -> {
                     warnedAbout = password
-                    problem.text = "This one can be guessed. Make it longer, or tap again to use it."
+                    problem.text = "This password is easy to guess. Make it longer, or tap again to use it anyway."
                 }
                 !hasMemory() -> problem.text = NO_MEMORY
                 else -> {
@@ -249,7 +249,7 @@ class MasterActivity : Activity() {
         box.onEnter(::go)
         screen.view(box)
         screen.view(says)
-        screen.button("Go on") { go() }
+        screen.button("Next") { go() }
         screen.button("Cancel") { finish() }
         if (problem != "") box.post { startTyping(box) }
     }
@@ -260,7 +260,7 @@ class MasterActivity : Activity() {
             // the form comes back with what was typed into it
             screen = form
             setContentView(form.view)
-            wrong(if (it is WrongKeyException) "That is not the master password." else it.message ?: "It did not work.")
+            wrong(if (it is WrongKeyException) "That is not the master password." else it.message ?: "That did not work. Try again.")
         }) { key = it; done() }
     }
 
@@ -302,7 +302,7 @@ class MasterActivity : Activity() {
     }
 
     private fun failed(title: String, problem: Throwable, retry: () -> Unit) {
-        page(title, problem.message ?: "It did not work.")
+        page(title, problem.message ?: "That did not work. Try again.")
         screen.button("Try again") { retry() }
         screen.button("Cancel") { finish() }
     }
@@ -350,7 +350,7 @@ class MasterActivity : Activity() {
     // recovery words
 
     private fun explainWords(before: String, isNew: Boolean) {
-        page(if (isNew) "Words for when you forget it" else "New recovery words",
+        page(if (isNew) "Recovery words" else "New recovery words",
             before + "Recovery words are 24 plain words that open the vault when the master password is forgotten. Agneta shows them once and does not keep them: you write them on paper.",
             "Whoever has the words and a copy of the vault gets in. So keep the paper safe, and do not write on it what the words are for. No photo of it, and do not type them anywhere else.",
             "Without recovery words, a forgotten master password means the vault cannot be opened by anyone, ever.")
@@ -362,9 +362,9 @@ class MasterActivity : Activity() {
     private fun showWordsChoice(password: String) {
         val made = Vault.wordsMade(this) ?: return explainWords("", true)
         page("Recovery words", "This vault has recovery words, made on ${dayOf(made)}.",
-            "Make new ones when you are not sure the paper is safe anymore. Without them, only the master password${if (store.opens(Vault.sealed(this)) != null) " and your fingerprint or face open" else " opens"} the vault.")
+            "Make new ones when you are not sure the paper is safe anymore. Without them, only the master password${if (store.opensHere(Vault.sealed(this)) != null) " and your fingerprint or face open" else " opens"} the vault.")
         screen.button("Make new ones") { askWhetherSeen(password, false) }
-        screen.button("Take them away") { askWhetherSeen(password, true) }
+        screen.button("Remove them") { askWhetherSeen(password, true) }
         screen.button("Close") { finish() }
     }
 
@@ -372,8 +372,8 @@ class MasterActivity : Activity() {
         fun goOn() = if (removing) takeWordsAway() else newWords { done("The words on your paper open the vault now. Destroy the old paper.") }
         page("Could someone have seen the old words?", "If so, the vault gets a new key as well. Otherwise the old words, with any older copy of the vault, would still lead to the key of this one.",
             if (store.computers.isEmpty()) "Your fingerprint or face has to be set up again after that." else "Your fingerprint or face has to be set up again after that. $COMPUTERS_AFTER")
-        screen.button("No") { goOn() }
-        screen.button("Maybe, give it a new key") {
+        screen.button("No, nobody saw them") { goOn() }
+        screen.button("Maybe, make a new key") {
             val round = Vault.round
             // the words go with the old key
             work("Making a new key. It is slow on purpose, against guessing.", { Vault.changeMaster(this, key!!, password) }, { failed("The key was not changed", it) { askWhetherSeen(password, removing) } }) {
@@ -385,7 +385,7 @@ class MasterActivity : Activity() {
         screen.button("Cancel") { finish() }
     }
 
-    private fun takeWordsAway() = work("Saving the vault...", { Vault.setWords(this, key!!, null) }, { failed("The words were not taken away", it, ::takeWordsAway) }) {
+    private fun takeWordsAway() = work("Saving the vault...", { Vault.setWords(this, key!!, null) }, { failed("The words were not removed", it, ::takeWordsAway) }) {
         Talks.tellAll("changed")
         done("The recovery words do not open the vault anymore.")
     }
@@ -482,7 +482,7 @@ class MasterActivity : Activity() {
         screen.button("Open") {
             val text = box.text.toString()
             hideKeyboard()
-            work("Opening the vault...", { Vault.keyWithRecoveryWords(this, text) }, { askForWords(text, it.message ?: "It did not work.") }) {
+            work("Opening the vault...", { Vault.keyWithRecoveryWords(this, text) }, { askForWords(text, it.message ?: "That did not work. Try again.") }) {
                 key = it
                 askNew("Choose a new master password", "The words are right. The vault stays locked until it has a new master password.", "Set it") { password -> changeTo(password, true) }
             }
@@ -499,7 +499,7 @@ class MasterActivity : Activity() {
         val state = getSystemService(BiometricManager::class.java).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG)
         val isPossible = state == BiometricManager.BIOMETRIC_SUCCESS || state == BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED
         if (!isPossible || store.opens(Vault.sealed(this)) != null) return done("")
-        page("Open it with your fingerprint or face?", "Then the master password is needed only now and then. Type it once in a while anyway, so that you do not forget it.\n\nWhen a fingerprint or face is added or changed on this phone, Android throws the key away. The master password is then needed once to turn this on again, so keep it where you can get to it.", problem)
+        page("Unlock with your fingerprint or face?", "Then the master password is needed only now and then. Type it once in a while anyway, so that you do not forget it.\n\nWhen a fingerprint or face is added or changed on this phone, Android erases the key. The master password is then needed once to turn this on again, so keep it where you can get to it.", problem)
         if (state == BiometricManager.BIOMETRIC_SUCCESS) screen.button("Use my fingerprint or face") { takeFinger() }
         else {
             screen.text("This phone has no fingerprint or face yet. Add one in its settings, and come back here. Android may ask for a screen lock first.")
@@ -514,7 +514,7 @@ class MasterActivity : Activity() {
     private fun takeFinger() {
         val (alias, fresh) = runCatching { store.cipherToStore() }.getOrElse { return offerFinger(key!!, "Android did not make a key for it. ${it.message ?: ""}".trim()) }
         finger = CancellationSignal().also {
-            askFinger(this, "Open your passwords with this", "", "The key is kept in the phone and needs your fingerprint or face every time.", fresh, it) { cipher, problem ->
+            askFinger(this, "Unlock Agneta", "", "The key is kept in the phone and needs your fingerprint or face every time.", fresh, it) { cipher, problem ->
                 if (cipher == null) {
                     if (problem != "" && !isDestroyed) offerFinger(key!!, problem)
                     return@askFinger

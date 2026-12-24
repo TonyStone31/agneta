@@ -4,7 +4,7 @@ object frmSaveLogin: TfrmSaveLogin
   Top = 10
   Width = 340
   BorderStyle = bsDialog
-  Caption = 'Save a login'
+  Caption = 'Save the login'
   ClientHeight = 432
   ClientWidth = 340
   DesignTimePPI = 96
@@ -174,12 +174,12 @@ object frmSaveLogin: TfrmSaveLogin
       OnChange = chkShowChange
     end
     object btnChange: TButton
-      Left = 214
+      Left = 194
       Height = 30
       Top = 0
-      Width = 110
+      Width = 130
       Anchors = [akTop, akRight]
-      Caption = 'New one...'
+      Caption = 'New password...'
       TabOrder = 1
       OnClick = btnChangeClick
     end
@@ -243,12 +243,12 @@ object frmSaveLogin: TfrmSaveLogin
       OnChange = btnAgainClick
     end
     object btnAgain: TButton
-      Left = 214
+      Left = 194
       Height = 30
       Top = 76
-      Width = 110
+      Width = 130
       Anchors = [akTop, akRight]
-      Caption = 'Another'
+      Caption = 'Make another'
       TabOrder = 2
       OnClick = btnAgainClick
     end
@@ -264,10 +264,10 @@ object frmSaveLogin: TfrmSaveLogin
     ClientWidth = 340
     TabOrder = 5
     object btnSave: TButton
-      Left = 204
+      Left = 170
       Height = 34
       Top = 4
-      Width = 120
+      Width = 154
       Anchors = [akTop, akRight]
       Caption = 'Save'
       TabOrder = 0
@@ -277,8 +277,8 @@ object frmSaveLogin: TfrmSaveLogin
       Left = 16
       Height = 34
       Top = 4
-      Width = 140
-      Caption = 'Not for this site'
+      Width = 146
+      Caption = 'Never for this site'
       TabOrder = 1
       OnClick = btnNeverClick
     end
@@ -286,7 +286,7 @@ object frmSaveLogin: TfrmSaveLogin
       Left = 16
       Height = 34
       Top = 4
-      Width = 140
+      Width = 146
       Caption = 'Not yet'
       TabOrder = 2
       Visible = False

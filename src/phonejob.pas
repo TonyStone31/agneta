@@ -73,7 +73,7 @@ type
   // Takes the vault file to the phone, or gets the one with changes from it.
   TSendJob = class(TPhoneJob)
   private
-    FVault, FMerged, FTheirs: TBytes;
+    FVault, FMerged, FTheirs, FUnread: TBytes;
     FOutcome: TDelivery;
     FAppVersion, FFileDir, FFilesProblem: string;
     FAsksApp: boolean;
@@ -89,7 +89,8 @@ type
   public
     // Files are the attachments the vault names, and FileDir their folder:
     // once both have the same vault, the files follow.
-    constructor Create(const APhone: TPhone; const AVault, AMerged: TBytes; const AFiles: TAttachmentFiles = nil; const AFileDir: string = '');
+    // Unread is a file of the phone that could not be read here; it is not fetched again.
+    constructor Create(const APhone: TPhone; const AVault, AMerged: TBytes; const AFiles: TAttachmentFiles = nil; const AFileDir: string = ''; const AUnread: TBytes = nil);
     property FilesSent: integer read FFilesSent;
     // When something last went over while the files move, or 0.
     property LastMove: QWord read FLastMove;
@@ -367,8 +368,9 @@ end;
 
 { TSendJob }
 
-constructor TSendJob.Create(const APhone: TPhone; const AVault, AMerged: TBytes; const AFiles: TAttachmentFiles; const AFileDir: string);
+constructor TSendJob.Create(const APhone: TPhone; const AVault, AMerged: TBytes; const AFiles: TAttachmentFiles; const AFileDir: string; const AUnread: TBytes);
 begin
+  FUnread := AUnread;
   FVault := AVault;
   FMerged := AMerged;
   FFiles := AFiles;
@@ -403,7 +405,7 @@ procedure TSendJob.Work;
 begin
   if not Reached then
     Exit;
-  FOutcome := SendVault(FStream, FPhone, FVault, FMerged, FTheirs, FAppVersion, FAsksApp);
+  FOutcome := SendVault(FStream, FPhone, FVault, FMerged, FTheirs, FAppVersion, FAsksApp, FUnread);
   // an app before 0.7.26 hangs up; that is no reason to call the vault failed
   if (FOutcome in [deSent, deSame]) and (FFiles <> nil) and (FFileDir <> '') and Reached then
   try
