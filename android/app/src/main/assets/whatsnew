@@ -1,3 +1,10 @@
+0.7.36
+Many words on the computer and the phone are plainer, and both use the same names: Make a password, Check my passwords, Files, Sharing.
+The phone's settings are in a new order, with headings. Fingerprint or face can be turned off again, the phone can be given a name, and Sharing is reachable from there.
+While two devices connect, the number stays on the screen until both have confirmed it, and a phone connected a second time no longer shows up twice.
+On the computer the Phone window lists the phones from the first one on, and a phone can be renamed there. If one phone cannot unlock the computer, the next one is asked.
+A shared group can no longer be removed from a phone that does not hold its entries, and emptying the trash leaves the trash of shared groups alone.
+A password of four random words is no longer called weak.
 0.7.35
 When a fingerprint or face is added or changed on the phone, the phone keeps its computers. Your passwords still go back and forth. To unlock a computer with the phone again, connect the phone once more from Phone in the computer's menu.
 Only the person who made a shared group can share it with others. The list of groups says whose each one is, and before an entry is shared Agneta says what goes along with it.
