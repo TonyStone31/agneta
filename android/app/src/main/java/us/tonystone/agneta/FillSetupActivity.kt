@@ -37,7 +37,7 @@ class FillSetupActivity : Activity() {
         screen.title("Fill in your logins")
         screen.text("Agneta can fill in user names and passwords in apps and in the browser, and keep new ones.")
         val isChosen = isOn(this)
-        step(1, "Make Agneta the autofill service", isChosen)
+        step(1, "Make Agneta the autofill service", "Agneta is the autofill service", isChosen)
         if (!isChosen) {
             screen.text("Choose Agneta in the list that comes, and confirm it.")
             screen.button("Choose Agneta...") {
@@ -53,18 +53,19 @@ class FillSetupActivity : Activity() {
                 screen.text("$name does not say whether it asks Agneta. If nothing comes there, update it or use another browser.")
                 continue
             }
-            step(number++, "Let $name use Agneta", asks)
+            step(number++, "Let $name use Agneta", "$name uses Agneta", asks)
             if (asks) continue
             screen.text("$name still uses its own password manager. In its settings choose \"Autofill services\", then \"Autofill using another service\", and let it start again.")
             screen.button("Open the settings of $name") { open(Apps.settingsOf(this, browser)) }
         }
-        step(number, "Try it", null)
+        step(number, "Try it", "", null)
         screen.text("Open a page or an app where you sign in and tap the box for the user name or the password. Tap \"Agneta\" below it and use your fingerprint or face.")
         screen.text("In an app, the first time you search for the login yourself. Agneta remembers it for that app.")
         screen.button("Done") { finish() }
     }
 
-    private fun step(number: Int, text: String, done: Boolean?) = screen.step((if (done == true) "✓  " else "$number.  ") + text)
+    /** A step that is done says so, and not what to do. */
+    private fun step(number: Int, text: String, whenDone: String, done: Boolean?) = screen.step(if (done == true) "✓  $whenDone" else "$number.  $text")
 
     private fun open(choices: List<Intent>) {
         if (choices.none { runCatching { startActivity(it) }.isSuccess }) Toast.makeText(this, "These settings cannot be opened from here.", Toast.LENGTH_LONG).show()

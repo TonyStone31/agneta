@@ -20,7 +20,7 @@ class Recipe(var length: Int, var boxes: Int, var symbols: String) {
     operator fun set(box: Int, on: Boolean) { boxes = if (on) boxes or (1 shl box) else boxes and (1 shl box).inv() }
 
     companion object {
-        val NAMES = listOf("Uppercase letters", "Lowercase letters", "Numbers", "Symbols", "A character may occur twice", "Leave out look-alikes (0 O o 1 i l I)")
+        val NAMES = listOf("Uppercase letters", "Lowercase letters", "Numbers", "Symbols", "Allow the same character twice", "Leave out look-alikes (0 O o 1 i l I)")
         const val SYMBOLS = 3
         const val ALL = 63
         const val SYMBOL_SET = "!@#$%&*"

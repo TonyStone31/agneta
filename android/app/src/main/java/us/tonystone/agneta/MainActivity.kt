@@ -168,7 +168,7 @@ class MainActivity : OpenActivity() {
             here.size == 1 -> Triple(DOT_HERE, "${here[0].name} is connected", here[0].name)
             here.size > 1 -> Triple(DOT_HERE, "${here.size} computers are connected", "${here.size} computers")
             // the small phone with the line through it says the same
-            else -> Triple(DOT_AWAY, "No computer is in reach", "")
+            else -> Triple(DOT_AWAY, "No computer is in reach", "No computer")
         }
         line.show(dot, here.isNotEmpty() || Talks.doing != "", computers, short, vault, busy)
     }

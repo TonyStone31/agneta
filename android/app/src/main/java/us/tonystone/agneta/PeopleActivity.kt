@@ -47,7 +47,7 @@ class PeopleActivity : Activity() {
         super.onStart()
         Talks.onScreen++
         Vault.cameBack()
-        People.changed = { if (!connecting && !isFinishing) show(said) }
+        People.changed = { if (!connecting && !isFinishing) show(if (said.startsWith("Connected.") && Vault.groups.size != groupsThen) "" else said) }
         Talks.vaultArrived = People.changed
         if (Vault.entries == null) finish() else if (!connecting) show("")
     }
@@ -77,6 +77,9 @@ class PeopleActivity : Activity() {
     }
 
     private var said = ""
+
+    /** How many groups there were when the notice about a new person went up. */
+    private var groupsThen = 0
 
     /** What a group holds, the ones in the trash too: they are still in its file. */
     private fun entriesOf(group: Group) = (Vault.entries.orEmpty() + Vault.trash).count { it.shared == group.id }
@@ -196,6 +199,7 @@ class PeopleActivity : Activity() {
             .setMessage(if (isNew) "The phone gave this name. Put the person's name here; only this phone uses it." else "Only this phone uses it.")
             .setPositiveButton("OK") { _, _ ->
                 people.rename(person, edit.text.toString())
+                groupsThen = Vault.groups.size
                 show(if (isNew) "Connected. Now choose which group they get: tap their name." else "")
             }.setOnCancelListener { show("") })
     }

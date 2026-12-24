@@ -519,6 +519,7 @@ type
     FGoodFile: string;         // SHA-256 of the vault file that was opened or saved
     FDraft: TBytes;            // the vault with changes that could not be saved
     FDraftSeen: string;
+    FDraftForFile: boolean;    // kept only as the file was another one
     FUnsaved: boolean;         // the vault in memory is ahead of the file
     FSendStarted: QWord;
     FPhoneWin: TfrmPhoneWin;
@@ -724,6 +725,7 @@ type
     procedure IconsDone(Sender: TObject);
     function PictureOf(Entry: TVaultEntry): TGraphic;
     procedure OfferDraft;
+    function FileIsOther: boolean;
     function TypingAllowed: boolean;
     procedure TypingStarts(Sender: TObject);
     procedure TypingStopped(const Why: string);
@@ -1657,24 +1659,65 @@ begin
   GetIcons;
 end;
 
-// Changes from before the lock that could not be saved then.
+// The file on disk is not the one that was loaded or saved last.
+function TfrmMain.FileIsOther: boolean;
+begin
+  Result := False;
+  try
+    if (FVault.Seen <> '') and FileExists(FVault.FileName) then
+      Result := Sha256Hex(ReadFileBytes(FVault.FileName)) <> FVault.Seen;
+  except
+    on Exception do ;
+  end;
+end;
+
+// Changes from before the lock that could not be saved then, or the vault as
+// it was open when another program had changed the file.
 procedure TfrmMain.OfferDraft;
 var
   Data: TBytes;
   Answer: TModalResult;
+  Other, ForFile: boolean;
+  Theirs: integer;
 begin
-  Answer := Ask('Unsaved changes', 'The last changes could not be saved before Agneta locked. Save them now?', mtConfirmation, [mrYes, 'Save', mrNo, 'Throw away']);
+  // the file that was just read is not the one they were made on
+  Other := (FDraftSeen <> '') and (FDraftSeen <> FVault.Seen);
+  ForFile := FDraftForFile;
+  FDraftForFile := False;
+  // the file is the one from before after all
+  if ForFile and not Other then
+  begin
+    FDraft := nil;
+    Exit;
+  end;
+  if Other then
+    Answer := Ask('Vault file changed', 'The vault file was changed by another program, such as a file sync service or a second Agneta, ' +
+      'before Agneta locked. Load the changed file, or keep what was open here?', mtWarning, [mrYes, 'Keep mine', mrNo, 'Load the file'])
+  else
+    Answer := Ask('Unsaved changes', 'The last changes could not be saved before Agneta locked. Save them now?', mtConfirmation, [mrYes, 'Save', mrNo, 'Throw away']);
   Data := FDraft;
   FDraft := nil;
   // only a clear no throws them away
   if Answer = mrNo then
+  begin
+    FBar.Hide('draft');
     Exit;
+  end;
+  Theirs := FVault.Revision;
   try
     FVault.TakeSealed(Data, FDraftSeen);
     RefreshList;
     FBar.Hide('draft');
+    if Other then
+    begin
+      // the other file goes to the backups, and the number goes past its own
+      FVault.AllowOverwrite;
+      FVault.Revision := Max(FVault.Revision, Theirs);
+      if SaveVault then
+        FToast.Show('Yours was kept. The other file is in the backups folder (Settings, Open the backups folder).');
+    end
     // or the next lock keeps them again
-    if SaveVault then
+    else if SaveVault then
       FToast.Show('Saved.');
   except
     on E: Exception do
@@ -2442,11 +2485,15 @@ begin
     SaveVault;
   FPictures.Clear;
   DropOpenedFiles;
-  if FUnsaved and (FDraft = nil) then
+  // also when another program changed the file and that is not answered yet:
+  // the unlock reads the file, and what is open here would be gone
+  if (FUnsaved or FileIsOther) and (FDraft = nil) then
   begin
+    FDraftForFile := not FUnsaved;
     FDraft := FVault.Sealed;
     FDraftSeen := FVault.Seen;
   end;
+  FBar.Hide('reload');
   FUnsaved := False;
   DropEntry;
   FShown := nil;
@@ -4192,7 +4239,7 @@ end;
 procedure TfrmMain.btnEmptyTrashClick(Sender: TObject);
 begin
   Pick(0, High(FTrash));
-  PurgePicked('Empty the trash?', 'Empty trash');
+  PurgePicked('Empty the trash?', 'Empty the trash');
   // not all of them stay chosen after a Cancel
   Pick(-1, -1);
 end;

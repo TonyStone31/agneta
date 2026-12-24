@@ -131,6 +131,10 @@ uses
 
   {$R *.lfm}
 
+const
+  // of the window and of its heading
+  Titles: array[boolean] of string = ('Save the login', 'A new password');
+
 procedure TfrmSaveLogin.Offer(const ALogin: TTypedLogin; const APassword: string; const Window: TRect);
 const
   Gap = 12;
@@ -238,6 +242,7 @@ var
   H: integer;
 begin
   FMaking := Value;
+  Caption := Titles[Value];
   pnlMake.Visible := Value;
   pnlSite.Visible := not Value;
   pnlUser.Visible := not Value;
@@ -311,8 +316,6 @@ begin
 end;
 
 procedure TfrmSaveLogin.pbHeadPaint(Sender: TObject);
-const
-  Titles: array[boolean] of string = ('Save the login', 'A new password');
 begin
   pbHead.Canvas.Font.Assign(Font);
   DrawHead(pbHead.Canvas, pbHead.ClientRect, Titles[FMaking], HostOf(FLogin.URL));
