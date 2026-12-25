@@ -189,6 +189,8 @@ abstract class OpenActivity : Activity() {
         }
         if (Vault.wordsMade(this) != null) screen.button("Forgot it? Use the recovery words...") { MasterActivity.start(this, MasterActivity.Task.Recover) }
         screen.button("Settings") { startActivity(Intent(this, SetupActivity::class.java)) }
+        // not over another app that waits for a login
+        if (this is MainActivity) screen.button("Share Agneta...") { startActivity(Intent(this, ShareActivity::class.java)) }
     }
 
     private fun unlockWithFinger() {

@@ -16,13 +16,15 @@ import java.io.FileNotFoundException
  * Hands the copy of the vault to the app it is sent with, by Bluetooth or
  * another, for that one time: only what is in the share folder, read only.
  * An attached file opened with another app goes the same way, from a folder
- * of its own that is emptied when Agneta is in sight again.
+ * of its own that is emptied when Agneta is in sight again. The app's own
+ * file, to give to somebody else, is read from where Android keeps it.
  */
 class CopyProvider : ContentProvider() {
     companion object {
         // Android's Bluetooth sends only the types it knows, and this is the one
         // of them that other apps leave as it is.
         const val TYPE = "application/zip"
+        const val APP_TYPE = "application/vnd.android.package-archive"
 
         private fun folder(context: Context) = File(context.cacheDir, "share").apply { mkdirs() }
         private fun opened(context: Context) = File(context.cacheDir, "opened").apply { mkdirs() }
@@ -44,6 +46,9 @@ class CopyProvider : ContentProvider() {
         fun typeOf(name: String) =
             MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase()) ?: "application/octet-stream"
 
+        /** This app as it was installed, with its signature. */
+        fun ownApp(context: Context): Uri = Uri.parse("content://${context.packageName}.copy/app/agneta-${BuildConfig.VERSION_NAME}.apk")
+
         /** Puts the locked file in the share folder, the one before it goes. */
         fun offer(context: Context, name: String, data: ByteArray): Uri {
             folder(context).listFiles()?.forEach { it.delete() }
@@ -54,7 +59,10 @@ class CopyProvider : ContentProvider() {
 
     private fun isOpened(uri: Uri) = uri.pathSegments.size == 2 && uri.pathSegments[0] == "opened"
 
+    private fun isOwnApp(uri: Uri) = uri.pathSegments.size == 2 && uri.pathSegments[0] == "app"
+
     private fun fileOf(uri: Uri): File {
+        if (isOwnApp(uri)) return File(context!!.applicationInfo.sourceDir)
         val name = uri.lastPathSegment ?: throw FileNotFoundException()
         val where = if (isOpened(uri)) opened(context!!) else folder(context!!)
         val file = File(where, name)
@@ -65,7 +73,11 @@ class CopyProvider : ContentProvider() {
 
     override fun onCreate() = true
 
-    override fun getType(uri: Uri) = if (isOpened(uri)) typeOf(uri.lastPathSegment ?: "") else TYPE
+    override fun getType(uri: Uri) = when {
+        isOwnApp(uri) -> APP_TYPE
+        isOpened(uri) -> typeOf(uri.lastPathSegment ?: "")
+        else -> TYPE
+    }
 
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
         if (mode != "r") throw SecurityException("read only")
@@ -77,7 +89,7 @@ class CopyProvider : ContentProvider() {
         val columns = projection ?: arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)
         val row = columns.map {
             when (it) {
-                OpenableColumns.DISPLAY_NAME -> file.name
+                OpenableColumns.DISPLAY_NAME -> if (isOwnApp(uri)) uri.lastPathSegment else file.name
                 OpenableColumns.SIZE -> file.length()
                 else -> null
             }

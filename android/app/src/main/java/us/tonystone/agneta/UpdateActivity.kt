@@ -140,7 +140,7 @@ class UpdateActivity : Activity() {
         screen.title("Check for updates")
         screen.text("This phone has version ${BuildConfig.VERSION_NAME}.")
         if (Store(this).computers.isEmpty()) {
-            screen.text("This app never uses the Internet. New versions come from a computer with Agneta, once one is connected in Settings.")
+            screen.text("This app never uses the Internet. New versions come from a computer with Agneta, once one is connected in Settings. Without a computer, get them in the browser at tonystone.us/agneta/phone and install them over this one. Your passwords stay.")
             screen.button("Close") { finish() }
             return
         }

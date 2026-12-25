@@ -226,6 +226,7 @@ class SetupActivity : Activity() {
         else page.row("Check for updates", "Version ${BuildConfig.VERSION_NAME}. ${if (real.isEmpty()) "The app never uses the Internet." else "Asks your computer, as the phone never uses the Internet."}", icon = R.drawable.ic_update) {
             startActivity(Intent(this, UpdateActivity::class.java))
         }
+        page.row("Share Agneta", "Give the app to somebody else", icon = R.drawable.ic_qr) { startActivity(Intent(this, ShareActivity::class.java)) }
         page.row("This phone's name", "${store.ownName}. Computers and phones you connect from now on show it", icon = R.drawable.ic_phone_on) { askOwnName() }
         showRemoval(page)
     }
