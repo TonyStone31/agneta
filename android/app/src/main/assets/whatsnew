@@ -1,3 +1,6 @@
+0.7.38
+You can give the phone app to somebody else. Share Agneta, on the locked screen and in the settings, shows a code that opens the download page on the other phone, or sends the app itself to a phone near you with Quick Share.
+Without a computer, a newer phone app can be downloaded at tonystone.us/agneta/phone and installed over the old one.
 0.7.37
 If another program changed the vault file and Agneta locked before you answered the question about it, the vault you had open is kept. Agneta asks again after you unlock.
 On the phone, a finished step of the fill setup says that it is done, the line at the bottom still says "No computer" on a narrow screen, and the note about a new person goes away once their group has arrived.
