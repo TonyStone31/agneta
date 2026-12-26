@@ -1,3 +1,6 @@
+0.7.39
+On Linux, Agneta offers your login in the sign-in window of Steam. If Steam is not set up for it yet, Agneta says so while Steam runs, adds what is missing and restarts Steam for you.
+A login saved for steamcommunity.com is offered at steampowered.com too, and the other way around.
 0.7.38
 You can give the phone app to somebody else. Share Agneta, on the locked screen and in the settings, shows a code that opens the download page on the other phone, or sends the app itself to a phone near you with Quick Share.
 Without a computer, a newer phone app can be downloaded at tonystone.us/agneta/phone and installed over the old one.
