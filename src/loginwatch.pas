@@ -618,8 +618,10 @@ begin
     if Answer <> '' then
       Result := Answer;
     if (Result <> '') and not StartsStr('about:', Result) then
-      Exit;
+      Break;
   end;
+  if Pos('steamloopback', Result) > 0 then
+    Result := ProgramPage(Result, fpReadLink('/proc/' + IntToStr(ProcessID(Page)) + '/exe'));
 end;
 
 // The address of the page a control is on. In a frame it is the frame's own,

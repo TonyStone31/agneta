@@ -217,6 +217,7 @@ Keep a copy of important passwords elsewhere too.
   the desktop's accessibility turned on or a setting of its own: Settings,
   "Set up the browsers", adds it to your menu entries and desktop shortcuts
   and takes it out again. Agneta says so when a browser runs without it.
+  The same goes for the sign-in window of Steam on Linux.
   Windows needs nothing. On macOS Agneta asks once for the Accessibility
   permission (System Settings, Privacy & Security).
 - **Logins you type yourself**: when you sign in on an encrypted page with a
@@ -416,7 +417,7 @@ Android. The automated checks run on all three desktops too. ✓ works,
 | Starts when the stick goes in | ✓ | ✗ | |
 | Pulling the stick out ends it | ✓ | | |
 
-The browsers, with logins offered, filled, saved and one-time codes:
+The browsers, with logins offered, filled, saved and one-time codes, and Steam:
 
 | | Linux | Windows 11 | macOS 15 |
 |---|:-:|:-:|:-:|
@@ -427,6 +428,7 @@ The browsers, with logins offered, filled, saved and one-time codes:
 | Firefox | ✓ | ✓ | ✓ |
 | Opera | ✓ | | |
 | Safari | | | ✓ |
+| Steam's own window, logins offered and filled | ✓ | | |
 | Vivaldi | ✓ | ✓ | |
 
 The phone app was tried on a Samsung phone with Android: it opens the

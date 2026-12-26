@@ -47,6 +47,11 @@ function PhoneScore(const PageURL, SavedURL: string): integer;
 // same site as the page in the tab, nothing when it is a stranger's.
 function FrameURL(const Own, Top: string): string;
 
+// The address a page counts as on. The windows of the Steam program are pages of
+// its own, and what one signs in to there is Steam's site. Only that program is
+// believed, by the name of its file, as anybody could have a page of that name.
+function ProgramPage(const URL, ProgramFile: string): string;
+
 // What a program is remembered by. Empty for a browser, where the page counts,
 // and when nothing is known.
 function ProgramKey(const ProcessName, ClassName: string): string;
@@ -68,6 +73,7 @@ const
     'surge.sh', 'framer.app', 'deno.dev', 'synology.me', 'myds.me', 'myqnapcloud.com', 'replit.app', 'repl.co', 'blogspot.co.uk',
     'dyndns.org', 'hopto.org', 'zapto.org', 'sytes.net', 'noip.me', 'ddnss.de', 'freeddns.org', 'id.au', 'asn.au',
     'azurestaticapps.net', 'web.core.windows.net', 'b-cdn.net');
+  SteamDomains: array[0..1] of string = ('steampowered.com', 'steamcommunity.com');
   // second labels that are part of the ending in many countries: co.uk, com.au
   SecondLabels: array[0..16] of string = ('me', 'ltd', 'plc', 'sch', 'nhs', 'co', 'com', 'org', 'net', 'gov', 'ac',
     'edu', 'gob', 'or', 'ne', 'go', 'nom');
@@ -171,6 +177,9 @@ begin
   if PageHost = SavedHost then
     Exit(3);
   Owner := OwnerDomain(PageHost);
+  // one account for both
+  if AnsiMatchStr(Owner, SteamDomains) and AnsiMatchStr(OwnerDomain(SavedHost), SteamDomains) and (Owner <> OwnerDomain(SavedHost)) then
+    Exit(1);
   if (Owner = '') or (Owner <> OwnerDomain(SavedHost)) then
     Exit;
   if EndsStr('.' + SavedHost, PageHost) or EndsStr('.' + PageHost, SavedHost) then
@@ -243,6 +252,13 @@ begin
   Result := '';
   if (Own <> '') and ((Own = Top) or (SiteScore(HostOf(Own), HostOf(Top)) > 0)) then
     Result := Own;
+end;
+
+function ProgramPage(const URL, ProgramFile: string): string;
+begin
+  Result := URL;
+  if AnsiMatchText(ExtractFileName(ProgramFile), ['steamwebhelper', 'steamwebhelper.exe']) and (HostOf(URL) = 'steamloopback.host') then
+    Result := 'https://store.steampowered.com/login/';
 end;
 
 function ProgramKey(const ProcessName, ClassName: string): string;

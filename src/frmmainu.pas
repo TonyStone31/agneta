@@ -6463,9 +6463,11 @@ end;
 procedure TfrmMain.CheckBrowser;
 var
   AllSet: boolean;
+  Found, Which, Restart: string;
 begin
   FBrowserCheckAt := GetTickCount64 + 20000;
-  if BrowserWithoutOption = '' then
+  Found := BrowserWithoutOption;
+  if Found = '' then
   begin
     FBar.Hide('browser');
     FBrowserTold := False;
@@ -6478,20 +6480,33 @@ begin
     Exit;
   FBrowserTold := True;
   BrowsersFound(AllSet);
+  Which := 'The browser';
+  Restart := 'Restart the browser...';
+  if IsSteam(Found) then
+  begin
+    Which := 'Steam';
+    Restart := 'Restart Steam...';
+  end;
   if AllSet then
-    FBar.ShowQuestion('The browser was started without the option Agneta needs, so no logins are offered in it.', mtWarning,
-      [mrRetry, 'Restart the browser...', mrNo, 'Not now'], 'browser')
+    FBar.ShowQuestion(Which + ' was started without the option Agneta needs, so no logins are offered in it.', mtWarning,
+      [mrRetry, Restart, mrNo, 'Not now'], 'browser')
   else
-    FBar.ShowQuestion('The browser is not set up for Agneta yet, so no logins are offered in it.', mtWarning,
+    FBar.ShowQuestion(Which + ' is not set up for Agneta yet, so no logins are offered in it.', mtWarning,
       [mrYes, 'Set it up', mrNo, 'Not now'], 'browser');
 end;
 
 procedure TfrmMain.AskRestart;
 var
-  Done: boolean;
+  Done, Steam: boolean;
+  Question: string;
 begin
-  if Ask('Browsers', 'Restart the browser now? Its tabs open again. Downloads that are running stop, and text ' +
-    'typed into a page but not sent is lost. Windows of web apps have to be opened again.', mtConfirmation, [mrYes, 'Restart it', mrCancel, 'Later']) <> mrYes then
+  Steam := IsSteam(BrowserWithoutOption);
+  if Steam then
+    Question := 'Restart Steam now? Downloads go on once it is back. End a running game first.'
+  else
+    Question := 'Restart the browser now? Its tabs open again. Downloads that are running stop, and text ' +
+      'typed into a page but not sent is lost. Windows of web apps have to be opened again.';
+  if Ask('Browsers', Question, mtConfirmation, [mrYes, 'Restart it', mrCancel, 'Later']) <> mrYes then
     Exit;
   Screen.Cursor := crHourGlass;
   try
@@ -6501,7 +6516,9 @@ begin
   end;
   FBrowserTold := False;
   FBrowserCheckAt := GetTickCount64 + 20000;
-  if not Done then
+  if not Done and Steam then
+    FBar.Show('Steam could not be restarted. End a running game, quit Steam from its menu, and start it again.', mtError, [], 'browser')
+  else if not Done then
     FBar.Show('The browser could not be restarted. Close it, and end it in the list of running programs if it stays there.',
       mtError, [], 'browser');
 end;
@@ -6547,7 +6564,7 @@ begin
     end
     else
     begin
-      if Ask('Browsers', Format('Found: %s.', [Found]) + LineEnding + LineEnding + 'These browsers keep their password boxes to themselves unless they are started with ' +
+      if Ask('Browsers', Format('Found: %s.', [Found]) + LineEnding + LineEnding + 'These programs keep their password boxes to themselves unless they are started with ' +
         'an option. Agneta can add it to your menu entries and desktop shortcuts for them. Any program of yours can ' +
         'then see which page and which box you are in.', mtConfirmation, [mrYes, 'Add it', mrCancel]) <> mrYes then
         Exit;

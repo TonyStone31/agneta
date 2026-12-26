@@ -538,12 +538,31 @@ begin
   Result := WebOf(Element(Node));
 end;
 
+// The name of the file a program runs from, in small letters.
+function ExeOf(ID: DWORD): string;
+var
+  Process: THandle;
+  Buf: array[0..MAX_PATH] of widechar;
+  Size: DWORD;
+begin
+  Result := '';
+  Process := OpenProcess($1000 {PROCESS_QUERY_LIMITED_INFORMATION}, False, ID);
+  if Process = 0 then
+    Exit;
+  Size := MAX_PATH;
+  if QueryFullProcessImageNameW(Process, 0, @Buf[0], Size) then
+    Result := LowerCase(ExtractFileName(UTF8Encode(unicodestring(pwidechar(@Buf[0])))));
+  CloseHandle(Process);
+end;
+
 // What a document tells as its address, if it looks like one.
 function TA11yBus.AddressOf(E: IUIAutomationElement): string;
 begin
   Result := UTF8Encode(StrOf(E, UIA_ValueValuePropertyId));
   if Pos('://', Result) = 0 then
-    Result := '';
+    Result := ''
+  else if Pos('steamloopback', Result) > 0 then
+    Result := ProgramPage(Result, ExeOf(IntOf(E, UIA_ProcessIdPropertyId)));
 end;
 
 function PageAddress(const Address: string): boolean;
@@ -917,23 +936,6 @@ end;
 
 // Our own master password box, in this copy or another one.
 function IsAgneta(ProcessID: longint): boolean;
-
-  function ExeOf(ID: DWORD): string;
-  var
-    Process: THandle;
-    Buf: array[0..MAX_PATH] of widechar;
-    Size: DWORD;
-  begin
-    Result := '';
-    Process := OpenProcess($1000 {PROCESS_QUERY_LIMITED_INFORMATION}, False, ID);
-    if Process = 0 then
-      Exit;
-    Size := MAX_PATH;
-    if QueryFullProcessImageNameW(Process, 0, @Buf[0], Size) then
-      Result := LowerCase(ExtractFileName(UTF8Encode(unicodestring(pwidechar(@Buf[0])))));
-    CloseHandle(Process);
-  end;
-
 begin
   Result := (DWORD(ProcessID) = GetCurrentProcessId) or ((ProcessID <> 0) and (ExeOf(ProcessID) = ExeOf(GetCurrentProcessId)));
 end;

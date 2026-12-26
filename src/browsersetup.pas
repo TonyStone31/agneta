@@ -5,7 +5,8 @@ unit browsersetup;
 // Brave, Chrome and their relatives tell other programs about password boxes
 // only when started with an option, Firefox only with a variable set or the
 // desktop's accessibility turned on. This puts them into the user's own menu
-// entries; the files of the system stay as they are.
+// entries; the files of the system stay as they are. The windows of Steam are
+// pages in a browser of its own, which has an option for this as well.
 
 interface
 
@@ -15,8 +16,11 @@ procedure SetUpBrowsers;
 procedure UndoBrowsers;
 // A browser that runs now and was started without the option, or ''.
 function BrowserWithoutOption: string;
-// Ends those browsers as a log-out would, and starts them again with the
-// option and the tabs they had. False when one does not end or is not known.
+// Whether that is Steam.
+function IsSteam(const Name: string): boolean;
+// Ends those browsers as a log-out would, or only Steam when that comes first,
+// and starts them again with the option and the tabs they had. False when one
+// does not end or is not known, and while a game of Steam runs.
 function RestartBrowsers: boolean;
 
 implementation
@@ -28,14 +32,15 @@ uses
 const
   Option = '--force-renderer-accessibility=form-controls';
   OptionName = '--force-renderer-accessibility';
+  SteamOption = '-cef-force-accessibility';
   Mark = 'X-Agneta-Copy=true';   // an entry copied from the system's
   // what Firefox reads at its start instead
   Variable = 'GNOME_ACCESSIBILITY=1';
-  Names: array[0..7] of string = ('brave', 'google-chrome', 'chromium', 'microsoft-edge',
-    'vivaldi', 'opera', 'thorium', 'firefox');
+  Names: array[0..8] of string = ('brave', 'google-chrome', 'chromium', 'microsoft-edge',
+    'vivaldi', 'opera', 'thorium', 'firefox', 'steam');
   // as people know them, for the messages
-  Shown: array[0..7] of string = ('Brave', 'Chrome', 'Chromium', 'Edge',
-    'Vivaldi', 'Opera', 'Thorium', 'Firefox');
+  Shown: array[0..8] of string = ('Brave', 'Chrome', 'Chromium', 'Edge',
+    'Vivaldi', 'Opera', 'Thorium', 'Firefox', 'Steam');
 
 function ShownName(const Name: string): string;
 var
@@ -50,6 +55,20 @@ end;
 function IsFirefox(const Name: string): boolean;
 begin
   Result := StartsStr('firefox', Name);
+end;
+
+function IsSteam(const Name: string): boolean;
+begin
+  Result := StartsStr('steam', Name);
+end;
+
+// What is put behind the command.
+function OptionOf(const Name: string): string;
+begin
+  if IsSteam(Name) then
+    Result := SteamOption
+  else
+    Result := Option;
 end;
 
 // Where the command of an Exec line starts, after an "env" with the variables
@@ -90,6 +109,15 @@ begin
   Result := IncludeTrailingPathDelimiter(Result);
 end;
 
+// What starts with the desktop, as Steam does when told to.
+function StartDir: string;
+begin
+  Result := GetEnvironmentVariable('XDG_CONFIG_HOME');
+  if Result = '' then
+    Result := IncludeTrailingPathDelimiter(GetUserDir) + '.config';
+  Result := IncludeTrailingPathDelimiter(Result) + 'autostart/';
+end;
+
 // Which of the browsers the command of an Exec line starts, or ''.
 function BrowserOf(const Line: string): string;
 var
@@ -104,6 +132,9 @@ begin
   else
     Command := Copy2Space(Command);
   Command := ExtractFileName(Command);
+  // other programs have a name that starts with this one
+  if IsSteam(Command) and not AnsiMatchStr(Command, ['steam', 'steam-native', 'steam-runtime']) then
+    Exit;
   for N in Names do
     if StartsStr(N, Command) then
       Exit(N);
@@ -114,6 +145,8 @@ function HasOption(const Line: string): boolean;
 begin
   if IsFirefox(BrowserOf(Line)) then
     Result := Pos(Variable, Line) > 0
+  else if IsSteam(BrowserOf(Line)) then
+    Result := Pos(SteamOption, Line) > 0
   else
     Result := Pos(OptionName, Line) > 0;
 end;
@@ -134,7 +167,7 @@ begin
   else
     while (I <= Length(Line)) and (Line[I] <> ' ') do
       Inc(I);
-  Result := Copy(Line, 1, I - 1) + ' ' + Option + Copy(Line, I, MaxInt);
+  Result := Copy(Line, 1, I - 1) + ' ' + OptionOf(BrowserOf(Line)) + Copy(Line, I, MaxInt);
 end;
 
 // Adds the option to the lines that start a browser. True when one changed.
@@ -189,7 +222,7 @@ begin
       Delete(Result, I, Length(Variable) + 1);
   end
   else
-    Result := StringReplace(Line, ' ' + Option, '', []);
+    Result := StringReplace(Line, ' ' + OptionOf(BrowserOf(Line)), '', []);
 end;
 
 // With a semicolon between them.
@@ -216,7 +249,7 @@ begin
   Seen := TStringList.Create;
   Found := TStringList.Create;
   Lines := TStringList.Create;
-  Files := EntriesIn(DesktopDir + ';' + UserDir + ';' + SystemDirs);
+  Files := EntriesIn(DesktopDir + ';' + StartDir + ';' + UserDir + ';' + SystemDirs);
   try
     Found.Sorted := True;
     Found.Duplicates := dupIgnore;
@@ -224,13 +257,14 @@ begin
     for F in Files do
     begin
       // a link of the user's is left as it is, so it does not count
-      if (StartsStr(DesktopDir, F) or StartsStr(UserDir, F)) and not OwnFile(F) then
+      if (StartsStr(DesktopDir, F) or StartsStr(StartDir, F) or StartsStr(UserDir, F)) and not OwnFile(F) then
       begin
-        Seen.Add(ExtractFileName(F));
+        if not StartsStr(StartDir, F) then
+          Seen.Add(ExtractFileName(F));
         Continue;
       end;
       // the user's entry hides one of the same name in the system
-      if not StartsStr(DesktopDir, F) then
+      if not StartsStr(DesktopDir, F) and not StartsStr(StartDir, F) then
       begin
         if Seen.IndexOf(ExtractFileName(F)) >= 0 then
           Continue;
@@ -265,7 +299,7 @@ begin
   ForceDirectories(UserDir);
   Lines := TStringList.Create;
   // entries the user has already, web apps among them
-  Files := EntriesIn(UserDir + ';' + DesktopDir);
+  Files := EntriesIn(UserDir + ';' + DesktopDir + ';' + StartDir);
   try
     for F in Files do
     begin
@@ -303,7 +337,7 @@ var
   Changed: boolean;
 begin
   Lines := TStringList.Create;
-  Files := EntriesIn(UserDir + ';' + DesktopDir);
+  Files := EntriesIn(UserDir + ';' + DesktopDir + ';' + StartDir);
   try
     for F in Files do
     begin
@@ -396,8 +430,8 @@ end;
 
 function FindWithoutOption(out ProcessID: TPid): string;
 const
-  Programs: array[0..10] of string = ('brave', 'chrome', 'chromium', 'chromium-browser', 'msedge', 'vivaldi-bin',
-    'opera', 'thorium', 'firefox', 'firefox-bin', 'firefox-esr');
+  Programs: array[0..11] of string = ('brave', 'chrome', 'chromium', 'chromium-browser', 'msedge', 'vivaldi-bin',
+    'opera', 'thorium', 'firefox', 'firefox-bin', 'firefox-esr', 'steamwebhelper');
 var
   R: TSearchRec;
   Line, Command: string;
@@ -444,7 +478,7 @@ begin
       for Line in Lines do
         // google-chrome runs as chrome, microsoft-edge as msedge
         if (BrowserOf(Line) <> '') and HasOption(Line) and (Pos('--app-id', Line) = 0) and
-          (Pos('--incognito', Line) = 0) and (Pos(Copy(StringReplace(ProcessName, 'ms', '', []), 1, 5), Line) > 0) then
+          (Pos('--incognito', Line) = 0) and (Pos('steam://', Line) = 0) and (Pos(Copy(StringReplace(ProcessName, 'ms', '', []), 1, 5), Line) > 0) then
         begin
           Result := Copy(Line, 6, MaxInt);
           // %U and the like stand for addresses to open
@@ -466,6 +500,46 @@ begin
   Result := FindWithoutOption(ProcessID);
 end;
 
+// Whether a game that Steam started runs now.
+function GameRuns: boolean;
+var
+  R: TSearchRec;
+begin
+  Result := False;
+  if FindFirst('/proc/*', faDirectory, R) <> 0 then
+    Exit;
+  repeat
+    Result := (R.Name[1] in ['0'..'9']) and (Pos(#0'SteamLaunch'#0, ProcText(R.Name, 'cmdline')) > 0);
+  until Result or (FindNext(R) <> 0);
+  FindClose(R);
+end;
+
+// Steam ends all of itself when asked by its own command. Its window alone
+// would only be started again.
+function RestartSteam(ProcessID: TPid): boolean;
+const
+  PatienceMs = 30000;
+var
+  Command, Main: string;
+  Start: QWord;
+begin
+  Command := StartCommand('steam');
+  if (Command = '') or GameRuns then
+    Exit(False);
+  // the number of the program itself, which goes last
+  Main := ExtractWord(2, Copy(ProcText(IntToStr(ProcessID), 'cmdline'), Pos('-steampid=', ProcText(IntToStr(ProcessID), 'cmdline')), 40), ['=', #0, ' ']);
+  fpSystem('cd && setsid ' + StringReplace(Command, SteamOption, '-shutdown', []) + ' >/dev/null 2>&1 &');
+  Start := GetTickCount64;
+  while (fpKill(ProcessID, 0) = 0) or (fpKill(StrToIntDef(Main, ProcessID), 0) = 0) do
+  begin
+    if GetTickCount64 - Start > PatienceMs then
+      Exit(False);
+    Sleep(100);
+  end;
+  fpSystem('cd && setsid ' + Command + ' >/dev/null 2>&1 &');
+  Result := True;
+end;
+
 function RestartBrowsers: boolean;
 var
   ProcessID: TPid;
@@ -480,6 +554,12 @@ begin
       Name := FindWithoutOption(ProcessID);
       if Name = '' then
         Break;
+      if IsSteam(Name) then
+      begin
+        if Commands.Count = 0 then
+          Exit(RestartSteam(ProcessID));
+        Break;
+      end;
       Command := StartCommand(Name);
       if (Command = '') or (fpKill(ProcessID, SIGTERM) <> 0) then
         Exit(False);
