@@ -64,7 +64,7 @@ type
 implementation
 
 uses
-  Math;
+  WindowPlace;
 
   {$R *.lfm}
 
@@ -225,8 +225,6 @@ begin
 end;
 
 procedure TfrmPasswordInput.PositionNear(const Target: TRect);
-var
-  Area: TRect;
 begin
   if Target.IsEmpty then
   begin
@@ -236,11 +234,7 @@ begin
       Position := poScreenCenter;
     Exit;
   end;
-  // The top-left corner of the target window, kept on its monitor.
-  Position := poDesigned;
-  Area := Screen.MonitorFromPoint(Target.TopLeft).BoundsRect;
-  Left := EnsureRange(Target.Left, Area.Left, Max(Area.Left, Area.Right - Width));
-  Top := EnsureRange(Target.Top, Area.Top, Max(Area.Top, Area.Bottom - Height));
+  PlaceNear(Self, Target);
 end;
 
 end.

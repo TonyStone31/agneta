@@ -56,7 +56,10 @@ const
 
 implementation
 
-{$R *.lfm}
+uses
+  WindowPlace;
+
+  {$R *.lfm}
 
 function TriesText(Tries: integer): string;
 begin
@@ -78,6 +81,7 @@ begin
     Dlg.lblOld.Caption := 'PIN';
     Dlg.pnlNew.Visible := False;
     Dlg.pnlAgain.Visible := False;
+    PlaceQuestion(Dlg);
     Result := Dlg.ShowModal = mrOk;
     if Result then
       Pin := Dlg.edtOld.Text;

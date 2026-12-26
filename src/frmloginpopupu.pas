@@ -12,7 +12,9 @@ uses
 
 type
   // what a row does that is no login
-  TPopupCommand = (pcNone, pcUnlock, pcNewPassword, pcUnsaved, pcSaveMade, pcOther, pcAlike, pcCode, pcKeepCode, pcUnsavedCode, pcTypeEnter);
+  // pcUnlock and the three after it are the ways to open the vault
+  TPopupCommand = (pcNone, pcUnlock, pcUnlockPhone, pcUnlockKey, pcUnlockWords, pcNewPassword, pcUnsaved, pcSaveMade, pcOther, pcAlike,
+    pcCode, pcKeepCode, pcUnsavedCode, pcTypeEnter);
 
   TPopupRow = record
     ID: string;        // of the entry; empty for a command
@@ -542,7 +544,9 @@ var
   function ImageOf(Command: TPopupCommand): integer;
   begin
     case Command of
-      pcUnlock: Result := icLock;
+      pcUnlock, pcUnlockKey: Result := icLock;
+      pcUnlockPhone: Result := icPhone;
+      pcUnlockWords: Result := icHelp;
       pcNewPassword: Result := icGenerate;
       pcUnsaved: Result := icLogin;
       pcKeepCode: Result := icScan;

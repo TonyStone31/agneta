@@ -8,7 +8,7 @@ unit WindowPlace;
 interface
 
 uses
-  Controls, Forms;
+  Types, Controls, Forms;
 
 // The place and size of a window on this computer, in a file of its own. The
 // size is kept at 96 PPI, so another scaling does not change it.
@@ -22,10 +22,36 @@ procedure FitOnScreen(Form: TForm; FirstStart: boolean);
 // gets the height of its text, in the middle. Also before the scaling.
 procedure TrimEdits(Parent: TWinControl);
 
+var
+  // Where questions go while the program itself is out of sight, such as the
+  // box a login is wanted for. Empty for the middle of the program.
+  AskNear: TRect;
+
+// The top left corner of the form goes there, kept on that monitor.
+procedure PlaceNear(Form: TForm; const Target: TRect);
+// At AskNear, when there is one.
+procedure PlaceQuestion(Form: TForm);
+
 implementation
 
 uses
-  Classes, SysUtils, IniFiles, Types, Math, StdCtrls, LCLType, LCLIntf;
+  Classes, SysUtils, IniFiles, Math, StdCtrls, LCLType, LCLIntf;
+
+procedure PlaceNear(Form: TForm; const Target: TRect);
+var
+  Area: TRect;
+begin
+  Form.Position := poDesigned;
+  Area := Screen.MonitorFromPoint(Target.TopLeft).BoundsRect;
+  Form.Left := EnsureRange(Target.Left, Area.Left, Max(Area.Left, Area.Right - Form.Width));
+  Form.Top := EnsureRange(Target.Top, Area.Top, Max(Area.Top, Area.Bottom - Form.Height));
+end;
+
+procedure PlaceQuestion(Form: TForm);
+begin
+  if not AskNear.IsEmpty then
+    PlaceNear(Form, AskNear);
+end;
 
 procedure SavePlace(Form: TForm; const FileName: string; const Section: string = 'Window');
 var

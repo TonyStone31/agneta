@@ -34,7 +34,10 @@ function AskQuestion(const ATitle, AText: string; Kind: TMsgDlgType; Buttons: ar
 
 implementation
 
-{$R *.lfm}
+uses
+  WindowPlace;
+
+  {$R *.lfm}
 
 function AskQuestion(const ATitle, AText: string; Kind: TMsgDlgType; Buttons: array of const): TModalResult;
 var
@@ -130,6 +133,7 @@ begin
   ClientHeight := scrText.Top + H + Gap + pnlButtons.Height;
   if (MainWindow <> nil) and MainWindow.IsVisible then
     SetBounds(MainWindow.Left + (MainWindow.Width - Width) div 2, MainWindow.Top + Max(0, (MainWindow.Height - Height) div 2), Width, Height);
+  PlaceQuestion(Self);
 end;
 
 procedure TfrmQuestion.FormKeyDown(Sender: TObject; var Key: word; Shift: TShiftState);

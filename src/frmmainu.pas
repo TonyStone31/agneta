@@ -482,6 +482,7 @@ type
     FSave: TfrmSaveLogin;
     FShelf: TSeenShelf;      // signed in with while the vault was locked
     FAsked: TAskedLately;
+    FFromList: boolean;      // unlocking from the list at a box, so the locked page may be out of sight
     FLockedMemory: TLockedMemory;
     FSaveWindow: TWindowHandle;   // of the browser the save window is beside
     FTriedNew: boolean;      // the login in it was typed in to sign in
@@ -581,7 +582,11 @@ type
     function PickFile(Dialog: TOpenDialog): boolean;
     function Ask(const ATitle, AText: string; Kind: TMsgDlgType; Buttons: array of const): TModalResult;
     procedure LockSoon;
-    function UnlockNear(const ARect: TRect): boolean;
+    function UnlockNear(const ARect: TRect; AskPhone: boolean = True): boolean;
+    function PhonesThatOpen: TPhones;
+    function WaysToUnlock: TPopupRows;
+    procedure UnlockFrom(Way: TPopupCommand);
+    procedure LockSays(const AText: string);
     function PeerReady(Peer: TPeer; out Index: integer): boolean; overload;
     function PeerReady(Peer: TPeer): boolean; overload;
     function PhoneReady: boolean;
@@ -1633,6 +1638,14 @@ var
 begin
   FLocked := False;
   FLog.Open(FVault.Lock.DataKey);
+  // the window in front is looked at again, now for its logins
+  FLastWindow := 0;
+  if FPopup.Visible then
+  begin
+    // the ways to unlock are of no use now
+    FPopup.Hide;
+    tmrSettle.Enabled := True;
+  end;
   ShowTrayState('UNLOCKED');
   FLastActivity := GetTickCount64;
   edtMaster.Text := '';
@@ -2392,10 +2405,101 @@ begin
   UnlockNear(Rect(0, 0, 0, 0));
 end;
 
-function TfrmMain.UnlockNear(const ARect: TRect): boolean;
+// Those that open this vault, the one used last first.
+function TfrmMain.PhonesThatOpen: TPhones;
+var
+  Phone: TPhone;
+begin
+  Result := nil;
+  if FPhoneUnlocks then
+    for Phone in FPhones.ByUse do
+      if PeerReady(FPhones.Find(Phone.ID)) then
+        Insert(Phone, Result, Length(Result));
+end;
+
+// A row for each way this vault opens.
+function TfrmMain.WaysToUnlock: TPopupRows;
+var
+  Rows: TPopupRows;
+  Lock: TVaultLock;
+  Phone: TPhone;
+  Names: string;
+
+  procedure Add(Command: TPopupCommand; const Title, Detail: string);
+  var
+    Row: TPopupRow;
+  begin
+    Row := Default(TPopupRow);
+    Row.Command := Command;
+    Row.Title := Title;
+    Row.Detail := Detail;
+    Insert(Row, Rows, Length(Rows));
+  end;
+
+begin
+  Rows := nil;
+  Names := '';
+  for Phone in PhonesThatOpen do
+    Names := Names + BoolToStr(Names = '', '', ', ') + Phone.Name;
+  if Names <> '' then
+    Add(pcUnlockPhone, 'Unlock with your phone', Names);
+  Lock := Default(TVaultLock);
+  try
+    Lock := FVault.LockInFile;
+  except
+    // the password way says what is wrong with the file
+    on Exception do ;
+  end;
+  if SecurityKeyCount(Lock) > 0 then
+    Add(pcUnlockKey, 'Unlock with your security key', '');
+  Add(pcUnlock, 'Unlock with the master password', '');
+  if RecoveryKeyIndex(Lock) >= 0 then
+    Add(pcUnlockWords, 'Forgot it? Use the recovery words...', '');
+  Result := Rows;
+end;
+
+// The way that was chosen in the list at a box or a window.
+procedure TfrmMain.UnlockFrom(Way: TPopupCommand);
+begin
+  FFromList := True;
+  if Way <> pcUnlockWords then
+    AskNear := FField.Bounds;
+  try
+    case Way of
+      pcUnlockKey: btnKeyUnlockClick(nil);
+      pcUnlockWords:
+      begin
+        // it goes on with a new master password, which is no matter of a box
+        mnuTrayOpenClick(nil);
+        btnRecoveryUnlockClick(nil);
+        Exit;
+      end;
+      else
+        UnlockNear(FField.Bounds, Way = pcUnlockPhone);
+    end;
+  finally
+    FFromList := False;
+    AskNear := Default(TRect);
+  end;
+  // Back to the box, which brings the list up again. A window that does not
+  // tell of its boxes gets its list for coming in front, so it has to count as
+  // new; also after Cancel, to choose another way.
+  FLastWindow := 0;
+  if (WindowMgr <> nil) and (FFieldWindow <> 0) then
+    WindowMgr.ActivateWindow(FFieldWindow);
+end;
+
+// On the locked page, or in a window when that page is not what one looks at.
+procedure TfrmMain.LockSays(const AText: string);
+begin
+  lblLockInfo.Caption := AText;
+  if FFromList then
+    Ask('Unlock Agneta', AText, mtWarning, [mrOk, 'OK']);
+end;
+
+function TfrmMain.UnlockNear(const ARect: TRect; AskPhone: boolean): boolean;
 var
   Dlg: TfrmPasswordInput;
-  Phone: TPhone;
   Phones: TPhones;
 begin
   if not FLocked then
@@ -2404,10 +2508,9 @@ begin
   try
     Dlg.OnCheck := @TryPassword;
     Phones := nil;
-    for Phone in FPhones.ByUse do
-      if PeerReady(FPhones.Find(Phone.ID)) then
-        Insert(Phone, Phones, Length(Phones));
-    if FPhoneUnlocks and (Phones <> nil) then
+    if AskPhone then
+      Phones := PhonesThatOpen;
+    if Phones <> nil then
     begin
       // the held line stays, so the radio is already connected for the call
       StopSending;
@@ -6351,11 +6454,7 @@ begin
   begin
     if not FileExists(FVault.FileName) or not FLockedMemory.KnowsWindow(Mark) then
       Exit;
-    Row := Default(TPopupRow);
-    Row.Title := 'Unlock Agneta...';
-    Row.Command := pcUnlock;
-    Row.Detail := 'for the login used in this window';
-    Rows := [Row];
+    Rows := WaysToUnlock;
   end
   else
     for Entry in FVault.Entries do
@@ -6392,7 +6491,7 @@ begin
   FProgram := ProgramKey(Info.ProcessName, Info.ClassName);
   FFoundTitle := Info.Title;
   FPopupAt := GetTickCount64;
-  FPopup.ShowRows('Logins used in this window', Rows, FField.Bounds, Info.ProcessID);
+  FPopup.ShowRows(BoolToStr(FLocked, 'Agneta is locked', 'Logins used in this window'), Rows, FField.Bounds, Info.ProcessID);
 end;
 
 // Where the caret is in that window, as the assistant does it.
@@ -6676,7 +6775,6 @@ var
     case Command of
       pcNewPassword: Row.Detail := 'Choose one, and Agneta types it in';
       pcUnsaved: Row.Detail := Trim(FSave.Login.UserName + '  -  made for ' + HostOf(FSave.Login.URL));
-      pcUnlock: Row.Detail := 'to see the logins for this page';
     end;
     Insert(Row, Rows, Length(Rows));
   end;
@@ -6745,7 +6843,7 @@ begin
     // except on a page for signing in, where the password may come next.
     if not FileExists(FVault.FileName) or ((Field.Kind <> lfPassword) and not HasPasswordBox(Field) and not ((Field.Kind = lfUserName) and SignInPage(Field.URL))) then
       Exit;
-    AddCommand('Unlock Agneta...', pcUnlock);
+    Rows := WaysToUnlock;
   end
   else
   begin
@@ -6948,11 +7046,10 @@ begin
       mnuGeneratorClick(nil);
       AskMade(I, True);
     end
-    else if not FLocked then
-      FindLogin
-    else if UnlockNear(FField.Bounds) and (WindowMgr <> nil) and (FFieldWindow <> 0) then
-      // back to the box, which brings the list up again
-      WindowMgr.ActivateWindow(FFieldWindow);
+    else if FLocked then
+      UnlockFrom(Row.Command)
+    else
+      FindLogin;
     Exit;
   end;
   if FWindowOffer then
@@ -7245,7 +7342,6 @@ end;
 procedure TfrmMain.HoldSent(const Login: TTypedLogin);
 var
   Host: string;
-  Row: TPopupRow;
 begin
   Host := HostOf(Login.URL);
   if not MaySave(Login.URL, chkPlainPages.Checked) or not FileExists(FVault.FileName) or FLockedMemory.IsQuiet(Host) then
@@ -7258,12 +7354,8 @@ begin
   // where the box was, without a frame around a box that is gone
   FField.Bounds := Bounds(Login.Bounds.Left, Login.Bounds.Top, 0, 0);
   FFieldWindow := WindowNow;
-  Row := Default(TPopupRow);
-  Row.Title := 'Unlock Agneta...';
-  Row.Detail := 'to save the login for ' + Host;
-  Row.Command := pcUnlock;
   FPopupAt := GetTickCount64;
-  FPopup.ShowRows('Agneta is locked', [Row], FField.Bounds, 0);
+  FPopup.ShowRows('Unlock to save the login for ' + Host, WaysToUnlock, FField.Bounds, 0);
 end;
 
 // Asks about a login that was signed in with, when the vault does not have it
@@ -7658,6 +7750,7 @@ var
 begin
   if not FLocked then
     Exit;
+  FKeyAsked := True;
   if not OpenOneKey(Line, Info) then
     Exit;
   try
@@ -7666,7 +7759,7 @@ begin
     except
       on E: Exception do
       begin
-        lblLockInfo.Caption := E.Message;
+        LockSays(E.Message);
         Exit;
       end;
     end;
@@ -7681,7 +7774,7 @@ begin
     end;
     if FKeyIndex < 0 then
     begin
-      lblLockInfo.Caption := 'That security key does not open this vault.';
+      LockSays('That security key does not open this vault.');
       Exit;
     end;
     if not FLocked then
@@ -7691,7 +7784,7 @@ begin
     except
       on E: Exception do
       begin
-        lblLockInfo.Caption := E.Message;
+        LockSays(E.Message);
         Exit;
       end;
     end;

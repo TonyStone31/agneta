@@ -35,7 +35,10 @@ function RunWithTouch(const ATitle: string; Line: TFidoLine; Work: TKeyWork; out
 
 implementation
 
-{$R *.lfm}
+uses
+  WindowPlace;
+
+  {$R *.lfm}
 
 type
   TKeyThread = class(TThread)
@@ -80,6 +83,7 @@ begin
     Dlg.lblTitle.Caption := ATitle;
     Dlg.FLine := Line;
     Dlg.FThread := TKeyThread.Create(Line, Work);
+    PlaceQuestion(Dlg);
     Dlg.ShowModal;
     Dlg.FThread.WaitFor;
     AError := TKeyThread(Dlg.FThread).Error;
