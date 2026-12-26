@@ -1,3 +1,6 @@
+0.7.40
+If Agneta is locked when a program asks for a password, the list beside it shows every way to unlock: your phone, your security key, the master password or the recovery words. The phone is asked only if you choose it.
+After you unlock from that list, your logins show up right away. In programs like Thunderbird you had to switch to another window and back first.
 0.7.39
 On Linux, Agneta offers your login in the sign-in window of Steam. If Steam is not set up for it yet, Agneta says so while Steam runs, adds what is missing and restarts Steam for you.
 A login saved for steamcommunity.com is offered at steampowered.com too, and the other way around.
