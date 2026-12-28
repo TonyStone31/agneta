@@ -2450,8 +2450,11 @@ begin
     // the password way says what is wrong with the file
     on Exception do ;
   end;
+  {$IFDEF LINUX}
+  // only there can Agneta talk to one
   if SecurityKeyCount(Lock) > 0 then
     Add(pcUnlockKey, 'Unlock with your security key', '');
+  {$ENDIF}
   Add(pcUnlock, 'Unlock with the master password', '');
   if RecoveryKeyIndex(Lock) >= 0 then
     Add(pcUnlockWords, 'Forgot it? Use the recovery words...', '');

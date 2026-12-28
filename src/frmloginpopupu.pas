@@ -8,7 +8,7 @@ unit frmloginpopupu;
 interface
 
 uses
-  Classes, SysUtils, Forms, Controls, Graphics, ExtCtrls, Types, LCLType;
+  Classes, SysUtils, Forms, Controls, Graphics, ExtCtrls, Types, LCLType, LMessages;
 
 type
   // what a row does that is no login
@@ -80,6 +80,8 @@ type
   protected
     {$IFDEF WINDOWS}
     procedure CreateParams(var Params: TCreateParams); override;
+    procedure SetZOrder(TopMost: boolean); override;
+    procedure WMWindowPosChanging(var Message: TLMWindowPosMsg); message LM_WINDOWPOSCHANGING;
     {$ENDIF}
   public
     constructor Create(AOwner: TComponent); override;
@@ -140,6 +142,21 @@ procedure TfrmLoginPopup.CreateParams(var Params: TCreateParams);
 begin
   inherited CreateParams(Params);
   Params.ExStyle := Params.ExStyle or WS_EX_NOACTIVATE or WS_EX_TOOLWINDOW;
+end;
+
+// Show would ask for the front, and sometimes get it. The browser then loses
+// the focus, the list goes away, the browser gets it back, and so on.
+procedure TfrmLoginPopup.SetZOrder(TopMost: boolean);
+begin
+  if TopMost and HandleAllocated then
+    SetWindowPos(Handle, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE or SWP_NOSIZE or SWP_NOACTIVATE);
+end;
+
+// Nor may it become the active window by being shown.
+procedure TfrmLoginPopup.WMWindowPosChanging(var Message: TLMWindowPosMsg);
+begin
+  Message.WindowPos^.flags := Message.WindowPos^.flags or SWP_NOACTIVATE;
+  inherited;
 end;
 {$ENDIF}
 

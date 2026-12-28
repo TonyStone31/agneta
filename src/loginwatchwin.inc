@@ -555,6 +555,16 @@ begin
   CloseHandle(Process);
 end;
 
+// The keyboard Windows puts on the screen when a box is touched.
+function IsTouchKeyboard(ID: DWORD): boolean;
+begin
+  case ExeOf(ID) of
+    'textinputhost.exe', 'tabtip.exe', 'windowsinternal.composableshell.experiences.textinput.inputapp.exe': Result := True;
+    else
+      Result := False;
+  end;
+end;
+
 // What a document tells as its address, if it looks like one.
 function TA11yBus.AddressOf(E: IUIAutomationElement): string;
 begin
@@ -1603,7 +1613,13 @@ begin
 end;
 
 function TFocusNews.HandleFocusChangedEvent(Sender: IUIAutomationElement): HRESULT; stdcall;
+var
+  V: TVariantArg;
 begin
+  // the box keeps the focus while the keyboard on the screen comes up for it
+  FillChar(V, SizeOf(V), 0);
+  if (Sender <> nil) and Succeeded(Sender.GetCurrentPropertyValue(UIA_ProcessIdPropertyId, V)) and (V.vt = VT_I4) and IsTouchKeyboard(V.lVal) then
+    Exit(S_OK);
   EnterCriticalSection(FLock);
   FLatest := Sender;
   LeaveCriticalSection(FLock);
