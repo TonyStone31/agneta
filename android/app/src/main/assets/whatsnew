@@ -1,3 +1,8 @@
+0.7.42
+Agneta now looks for a new version every time it starts, and every 6 hours while it runs. If it finds one at the start, the update window opens right away. If Agneta is in the tray, you get a notice there.
+The list beside a login box no longer keeps popping up on pages that jump around. Click the box again to bring it back.
+The list leaves boxes alone that only ask who a message goes to. On Windows, it no longer closes the page's own suggestions.
+The window title shows the version, even while Agneta is locked.
 0.7.41
 On a Windows computer with a touch screen, tapping a login box no longer makes the list flicker, and the keyboard on the screen stays open.
 On Windows and the Mac, the list no longer offers to unlock with a security key. That works only on Linux so far.
