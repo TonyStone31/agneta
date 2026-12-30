@@ -2223,7 +2223,7 @@ object frmMain: TfrmMain
           BorderSpacing.Left = 12
           BorderSpacing.Right = 12
           BorderSpacing.Top = 10
-          Caption = 'Check tonystone.us for updates once a day'
+          Caption = 'Check for updates at the start and every 6 hours'
           Checked = True
           OnChange = chkUpdatesChange
           State = cbChecked
@@ -2708,6 +2708,8 @@ object frmMain: TfrmMain
   end
   object Updater: THoustonUpdater
     Link = HoustonLink
+    OnError = UpdaterError
+    CheckEveryHours = 6
     OnUpdateFound = UpdaterUpdateFound
     OnRestart = UpdaterRestart
     Left = 200

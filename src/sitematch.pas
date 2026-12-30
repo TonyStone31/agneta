@@ -18,6 +18,8 @@ function SiteOf(const URL: string): string;
 // True when the address after the host looks like a page for signing in, as
 // one that asks for the name first and the password on the next step.
 function SignInPage(const URL: string): boolean;
+// accounts.example.com and the like, whatever the rest of the address says.
+function SignInHost(const Host: string): boolean;
 
 // The part somebody registered: shop.example.co.uk gives example.co.uk. Empty
 // for an IP address and where the name above belongs to a host of many sites.
@@ -125,6 +127,12 @@ var
 begin
   Rest := LowerCase(Copy(URL, Length(SiteOf(URL)) + 1));
   Result := (SiteOf(URL) <> '') and (Rest.IndexOfAny(Signs) >= 0) and (Rest.IndexOfAny(Joining) < 0);
+end;
+
+function SignInHost(const Host: string): boolean;
+begin
+  Result := (Pos('.', Host) > 0) and AnsiMatchText(ExtractDelimited(1, Host, ['.']), ['account', 'accounts', 'auth', 'id', 'identity',
+    'idp', 'login', 'logon', 'secure', 'signin', 'sso']);
 end;
 
 function SiteOf(const URL: string): string;

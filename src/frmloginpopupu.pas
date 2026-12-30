@@ -237,6 +237,11 @@ begin
     Panel := Bounds(Field.Left - G - W, Field.Top - Scale96ToForm(12), W, H)
   else if Field.Right + G + W <= Area.Right then
     Panel := Bounds(Field.Right + G, Field.Top - Scale96ToForm(12), W, H)
+  {$IFDEF WINDOWS}
+  // no room beside it, and below it the browser's list stays open
+  else if Field.Top - G - H >= Area.Top then
+    Panel := Bounds(Field.Left, Field.Top - G - H, W, H)
+  {$ENDIF}
   else if Field.Bottom + G + H <= Area.Bottom then
     Panel := Bounds(Field.Left, Field.Bottom + G, W, H)
   else

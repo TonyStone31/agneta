@@ -351,6 +351,7 @@ type
     procedure mnuUpdateClick(Sender: TObject);
     procedure chkUpdatesChange(Sender: TObject);
     procedure UpdaterUpdateFound(Sender: TObject; const NewVersion, Notes: string);
+    procedure UpdaterError(Sender: TObject; const Message: string);
     procedure UpdaterRestart(Sender: TObject; var Allow: boolean);
     procedure mnuAboutClick(Sender: TObject);
     procedure mnuAuditClick(Sender: TObject);
@@ -442,6 +443,11 @@ type
     FPopupTimes: array[0..3] of QWord;   // the last times it did for a box, the oldest first
     FPopupToldAt: QWord;     // the log need not hear of it before
     FPopupKey: string;       // the box and the state it came up for
+    FOffers: TStringList;    // how often it came up on a site, without a click into a box
+    FOfferTriedAt: QWord;
+    FPressedAt: QWord;       // the mouse button, anywhere
+    FBoxLetGo: boolean;      // the mouse was up since the box got the focus
+    FBoxAsked: boolean;      // and then clicked the box again: the list is wanted
     FProgram: string;        // the assistant is open for, '' for a browser
     FFoundTitle: string;     // of the window the assistant was opened for
     FFoundWindow: TWindowHandle;
@@ -530,6 +536,8 @@ type
     // copies given to other programs, taken away at the lock
     FOpenedFiles: TStringList;
     FAppVersion: string;       // of the file beside the program
+    FStartedAt: QWord;
+    FUpdateShown: boolean;     // the update window was open already
     FPhoneUnlocks: boolean;
     FPhoneSyncs: boolean;
     FAppOffered: boolean;
@@ -563,6 +571,9 @@ type
     function KeepPhoneFile(const Problem: string): boolean;
     procedure SetPhoneFileAside(Peer: TPeer; const Problem: string);
     procedure LeavePhoneFile(Peer: TPeer; const Data: TBytes; const Problem, Advice: string);
+    procedure CheckIsDue;
+    procedure ShowUpdateBar;
+    procedure OfferUpdate(Data: PtrInt);
     function SaveLock(const Lock: TVaultLock): boolean;
     function SaveVault(const Ready: TBytes = nil): boolean;
     procedure SetVaultPassword(const Password: string);
@@ -712,6 +723,7 @@ type
     function PopupKey(const Field: TLoginField): string;
     function PopupTooOften: boolean;
     procedure PopupShown(const Field: TLoginField);
+    function OfferStopped(const Field: TLoginField): boolean;
     function CodeRows(const Field: TLoginField): TPopupRows;
     function PageCode(const Field: TLoginField): TPopupRows;
     procedure KeepCode(Entry: TVaultEntry);
@@ -774,7 +786,7 @@ uses
   frmphoneu, frmphoneappu, ApkVersion, BlueLink, SessionWatch, DateUtils, CoreProcs, LastPassImport, LastPassNotes, VaultExport, frmexportu,
   frmaboutu, frmautoinputu, frmnewmasterpasswordu, frmpasswordinputu, frmquestionu, frmRecoveryWordsU, RecoveryWords, KeyVault, frmtouchkeyu, frmkeypinu,
   sitematch, DiagLog, frmleaksu, ApplePages, ListStyle, StrengthBar, LeakLookup, BrowserPopup, codescan, hourglass, frmhelpu, browsersetup,
-  autostart, LazFileUtils, LazUTF8, WindowPlace, ProgramHome, LoginChoice, NewCodes{$IFDEF LCLCOCOA}, CocoaConfig{$ENDIF};
+  autostart, IniFiles, LazFileUtils, LazUTF8, WindowPlace, ProgramHome, LoginChoice, NewCodes{$IFDEF LCLCOCOA}, CocoaConfig{$ENDIF};
 
   {$R *.lfm}
 
@@ -848,7 +860,10 @@ begin
   ForceDirectories(ExtractFilePath(SettingsFile));
   DiagStart(LogFile);
   Application.OnException := @ErrorCame;
-  Diag('Started.');
+  Diag(ProgramText + ' started.');
+  FStartedAt := GetTickCount64;
+  // there to read while the vault is locked too
+  Caption := ProgramText;
   // copies a run that ended without its lock left behind
   DropOpenedFiles;
   LoadWhatsNew;
@@ -924,6 +939,7 @@ begin
   Application.AddOnEndSessionHandler(@SessionEnds);
   FDesktop := TSessionWatch.Create(@DesktopLeft);
   FQuietSites := TStringList.Create;
+  FOffers := TStringList.Create;
   FShelf := TSeenShelf.Create;
   FAsked := TAskedLately.Create;
   FLockedMemory := TLockedMemory.Create;
@@ -947,7 +963,12 @@ begin
   FPopup.Images := imlIcons;
   FPopup.OnPassword := @PopupPassword;
   FPopup.OnPicture := @PopupPicture;
+  {$IFNDEF WINDOWS}
+  // Escape there closes lists of the page too, as the one of recipients, and
+  // lets a window of ours take the front. The browser's list is below the box,
+  // and this one beside it.
   FPopup.OnBrowserList := @PopupBrowserList;
+  {$ENDIF}
   {$IFNDEF LINUX}
   // only there a browser needs setting up
   btnBrowsers.Visible := False;
@@ -987,6 +1008,7 @@ begin
   FreeAndNil(FWatch);
   FreeAndNil(FTyper);
   FQuietSites.Free;
+  FOffers.Free;
   FShelf.Free;
   FAsked.Free;
   FLockedMemory.Free;
@@ -1043,6 +1065,8 @@ begin
     Exit;
   FHotkeysReady := True;
   chkUpdatesChange(nil);
+  // Houston asks right after this, each time Agneta starts
+  CheckIsDue;
   // the entry in the file manager's menu follows the program, as a stick may be
   // somewhere else today
   if FileMenu.GetStatus = fasPartiallyRegistered then
@@ -1422,9 +1446,39 @@ begin
   HoustonLink.Offline := not chkUpdates.Checked;
 end;
 
+// Houston asks every six hours, however often Agneta starts, and counts a try
+// that failed. Without the time of the last one it asks at the next chance.
+procedure TfrmMain.CheckIsDue;
+var
+  Ini: TIniFile;
+begin
+  try
+    if not FileExists(HoustonLink.EffectiveStateFile) then
+      Exit;
+    Ini := TIniFile.Create(HoustonLink.EffectiveStateFile);
+    try
+      Ini.DeleteKey('updater', 'checked_at');
+    finally
+      Ini.Free;
+    end;
+  except
+    // a check less is no reason to stop
+    on E: Exception do
+      DiagError(E);
+  end;
+end;
+
+// No network yet, as when the computer has just started: tried again in ten
+// minutes, not in six hours.
+procedure TfrmMain.UpdaterError(Sender: TObject; const Message: string);
+begin
+  CheckIsDue;
+end;
+
 procedure TfrmMain.mnuUpdateClick(Sender: TObject);
 begin
   FBar.Hide('update');
+  FUpdateShown := True;
   // asked for by hand it goes out either way
   HoustonLink.Offline := False;
   try
@@ -1432,11 +1486,44 @@ begin
   finally
     chkUpdatesChange(nil);
   end;
+  // not now is not never
+  if Updater.UpdateAvailable and not Application.Terminated then
+    ShowUpdateBar;
 end;
 
 procedure TfrmMain.UpdaterUpdateFound(Sender: TObject; const NewVersion, Notes: string);
 begin
-  FBar.ShowQuestion(Format('Agneta %s is available.', [NewVersion]), mtInformation, [mrYes, 'Update...'], 'update');
+  ShowUpdateBar;
+  if not FUpdateShown then
+    Application.QueueAsyncCall(@OfferUpdate, 0);
+end;
+
+procedure TfrmMain.ShowUpdateBar;
+begin
+  FBar.ShowQuestion(Format('Agneta %s is available.', [Updater.Release.Version]), mtInformation, [mrYes, 'Update...'], 'update');
+end;
+
+procedure TfrmMain.OfferUpdate(Data: PtrInt);
+var
+  Away: boolean;
+begin
+  if FUpdateShown or Application.Terminated then
+    Exit;
+  Away := not Visible or (WindowState = wsMinimized);
+  {$IFDEF WINDOWS}
+  // minimized there, the window is hidden, and WindowState does not tell
+  Away := Away or not IsWindowVisible(Handle);
+  {$ENDIF}
+  // the strip is not seen while the window is away
+  if Away then
+  begin
+    TrayIcon1.BalloonTitle := Format('Agneta %s is available', [Updater.Release.Version]);
+    TrayIcon1.BalloonHint := 'Open Agneta and click Update.';
+    TrayIcon1.ShowBalloonHint;
+  end
+  // right after the start nobody is in the middle of anything
+  else if not DialogOpen and (GetTickCount64 - FStartedAt < 60000) then
+    mnuUpdateClick(nil);
 end;
 
 procedure TfrmMain.UpdaterRestart(Sender: TObject; var Allow: boolean);
@@ -6311,6 +6398,7 @@ var
   Row: TPopupRow;
   First: TStringArray;
 begin
+  FOffers.Clear;
   if DialogOpen then
     Exit;
   Target := ActiveWindow;
@@ -6703,10 +6791,44 @@ begin
   end;
 end;
 
+// The last stop, whatever makes the list come and go: after a few times on one
+// page it stays away until the box is clicked, or nothing asked for a while.
+function TfrmMain.OfferStopped(const Field: TLoginField): boolean;
+const
+  MostShows = 8;
+  QuietMs = 20000;
+  ClickMs = 1000;
+var
+  Host: string;
+  Shows: integer;
+  Tick: QWord;
+begin
+  Tick := GetTickCount64;
+  Host := HostOf(Field.URL);
+  if PressedIn(Field.Bounds) then
+    FPressedAt := Tick;
+  // All boxes of a site count together, as a page may go back and forth, and
+  // a second site does not start the count of the first again. A
+  // person who clicks from box to box may do so for as long as they like.
+  if (Tick - FOfferTriedAt > QuietMs) or ((Tick - FPressedAt < ClickMs) and Field.Bounds.Contains(Mouse.CursorPos)) then
+    FOffers.Clear;
+  FOfferTriedAt := Tick;
+  Shows := StrToIntDef(FOffers.Values['@' + Host], 0);
+  Result := Shows >= MostShows;
+  if Shows = MostShows then
+  begin
+    Diag('The list at a login box kept coming and going, and stays away until the box is clicked.');
+    FOffers.Values['@' + Host] := IntToStr(Shows + 1);
+  end;
+end;
+
 procedure TfrmMain.PopupShown(const Field: TLoginField);
 var
   I: integer;
+  Host: string;
 begin
+  Host := '@' + HostOf(Field.URL);
+  FOffers.Values[Host] := IntToStr(StrToIntDef(FOffers.Values[Host], 0) + 1);
   FPopupAt := GetTickCount64;
   FPopupKey := PopupKey(Field);
   for I := 0 to High(FPopupTimes) - 1 do
@@ -6718,6 +6840,8 @@ end;
 // list stays where it is meanwhile, or nobody could click it.
 procedure TfrmMain.LoginFieldChanged(const Field: TLoginField);
 begin
+  if not FBoxAsked then
+    FBoxLetGo := False;
   tmrSettle.Enabled := False;
   if FPopup.Visible and not FWindowOffer and (WindowNow = FFieldWindow) then
   begin
@@ -6823,6 +6947,8 @@ begin
   // a password for it is just being chosen
   if FSave.Visible and FSave.Making and FSave.IsHere(Field.URL) then
     Exit;
+  if OfferStopped(Field) then
+    Exit;
   FField := Field;
   FFieldWindow := WindowNow;
 
@@ -6851,6 +6977,8 @@ begin
   else
   begin
     Rows := LoginsFor(FVault, Field, ProgramKey(ActiveWindow.ProcessName, ActiveWindow.ClassName));
+    if (Rows <> nil) and not FBoxAsked and MayBeRecipient(FVault, Field) and not HasPasswordBox(Field) then
+      Rows := nil;
     Logins := Length(Rows);
     if (Logins = 0) and not FSave.Visible and IsQuiet(FVault, Host) then
       Exit;
@@ -7290,15 +7418,36 @@ end;
 
 // The browser says nothing when the box that has the focus is clicked again.
 procedure TfrmMain.tmrClickTimer(Sender: TObject);
+const
+  Anywhere: TRect = (Left: -100000; Top: -100000; Right: 100000; Bottom: 100000);
 var
   Field: TLoginField;
+  Pressed: boolean;
 begin
+  // asked once, as on Windows a short tap is told only once
+  Pressed := PressedIn(Anywhere);
+  if Pressed then
+    FPressedAt := GetTickCount64;
   if FWatch <> nil then
     Field := FWatch.Current;
   if (FWatch = nil) or (Field.Kind = lfNone) then
     tmrClick.Enabled := False
-  else if not FPopup.Visible and PressedIn(Field.Bounds) then
-    LoginFieldChanged(Field);
+  else if not Pressed or not Field.Bounds.Contains(Mouse.CursorPos) then
+    FBoxLetGo := True
+  else if not FPopup.Visible then
+  begin
+    FBoxAsked := FBoxLetGo;
+    if FBoxLetGo then
+      FOffers.Clear;
+    FBoxLetGo := False;
+    // asked for by a person, it does not wait for the page to settle
+    tmrSettle.Enabled := tmrSettle.Enabled and not FBoxAsked;
+    if FBoxAsked then
+      OfferAt(Field)
+    else
+      LoginFieldChanged(Field);
+    FBoxAsked := False;
+  end;
 end;
 
 function TfrmMain.PopupPicture(const Row: TPopupRow): TGraphic;

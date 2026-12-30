@@ -14,6 +14,11 @@ uses
 // decides, and without one nothing is offered: a fake page can have any title.
 // In other programs it is the logins used there before.
 function LoginsFor(Vault: TVault; const Field: TLoginField; const ProgramName: string): TPopupRows;
+// True for a box that only asks for an email address, as the recipient of a
+// message does, on a page that is not for signing in, when the logins are of
+// other sites of the owner. mail.example.com has many such boxes, and the login
+// is for accounts.example.com. A password box beside it is not looked for.
+function MayBeRecipient(Vault: TVault; const Field: TLoginField): boolean;
 // Those that make the digits of an authenticator for this page.
 function CodesFor(Vault: TVault; const URL: string): TPopupRows;
 // Those that could keep the key of one, as they have none yet.
@@ -90,6 +95,21 @@ begin
         Insert(RowOf(Entry, ''), Result, Length(Result));
   if Length(Result) > MostRows then
     SetLength(Result, MostRows);
+end;
+
+function MayBeRecipient(Vault: TVault; const Field: TLoginField): boolean;
+const
+  SureRank = 3;   // user, login, account and the like
+var
+  Entry: TVaultEntry;
+  Host: string;
+begin
+  Host := HostOf(Field.URL);
+  Result := (Field.Kind = lfUserName) and Field.OnWebPage and (Field.NameRank < SureRank) and not SignInPage(Field.URL) and not SignInHost(Host);
+  if Result then
+    for Entry in Vault.Entries do
+      if (Entry.Deleted = '') and (Entry.Kind = ekLogin) and ((SiteScore(Host, HostOf(Entry[efURL])) >= 2) or Entry.UsedIn(SiteKey + Host)) then
+        Exit(False);
 end;
 
 function CodeRow(Entry: TVaultEntry; Command: TPopupCommand): TPopupRow;

@@ -113,7 +113,7 @@ Keep a copy of important passwords elsewhere too.
   allow it, and no master password is needed there. Two computers that are near the phone at the same time follow
   each other within seconds. After a new master password, connect the phone
   again on that computer; the others ask for the new one once.
-- **Updates**: once a day Agneta asks tonystone.us whether there is a newer
+- **Updates**: when it starts, and every six hours after that, Agneta asks tonystone.us whether there is a newer
   version. The request says which version of Agneta asks and on which system,
   and nothing else. A switch in Settings turns it off, and "Check for
   updates" in the menu asks at once. Nothing is installed before you say so, and

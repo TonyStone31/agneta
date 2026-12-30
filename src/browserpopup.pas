@@ -149,7 +149,8 @@ function PressedIn(const Area: TRect): boolean;
 var
   P: TPoint;
 begin
-  Result := (GetAsyncKeyState(VK_LBUTTON) < 0) and GetCursorPos(P) and PtInRect(Area, P);
+  // down now, or a short tap since the last call
+  Result := (GetAsyncKeyState(VK_LBUTTON) <> 0) and GetCursorPos(P) and PtInRect(Area, P);
 end;
 
 // A window of its own that pops up right below or above the box.
