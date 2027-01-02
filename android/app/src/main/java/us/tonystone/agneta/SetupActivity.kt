@@ -112,6 +112,7 @@ class SetupActivity : Activity() {
         val computers = store.computers
         if (!connecting && (computers.isNotEmpty() || Vault.exists(this))) {
             showSettings(problem, computers)
+            if (dialog?.isShowing != true) AskAlerts.question(this, store)?.let(::ask)
             // with only the unlocking, this is the screen the app opens on
             WhatsNew.showOnce(this)
             return
@@ -202,6 +203,9 @@ class SetupActivity : Activity() {
         val real = computers.filter { !it.isPhone }
         page.section("Computers")
         showComputers(page, real)
+        if (real.isNotEmpty()) AskAlerts.missing(this)?.let { missing ->
+            page.row(missing.title, missing.row, SettingsPage.Look.Action, R.drawable.ic_phone_off) { AskAlerts.openSettings(this, missing) }
+        }
         page.row("Connect a computer", if (real.isEmpty()) "It gets your passwords from this phone, and the phone unlocks it" else "Another one, or a new one that gets your passwords from this phone",
             SettingsPage.Look.Action, R.drawable.ui_add) {
             fromPhone = false

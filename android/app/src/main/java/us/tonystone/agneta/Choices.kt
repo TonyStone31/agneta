@@ -30,6 +30,10 @@ object Choices {
 
     fun setClipSeconds(context: Context, seconds: Int) = prefs(context).edit().putInt("clipseconds", seconds).apply()
 
+    /** What the question about unlock requests was last asked for, or "". */
+    fun alertAsked(context: Context) = prefs(context).getString("alertasked", "")!!
+    fun setAlertAsked(context: Context, what: String) = prefs(context).edit().putString("alertasked", what).apply()
+
     /** Before the vault can be opened. */
     fun load(context: Context) {
         Vault.lockAfter = lockMinutes(context) * 60_000L

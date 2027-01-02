@@ -433,7 +433,7 @@ class ListenService : Service() {
     companion object {
         private const val TAG = "Agneta"
         private const val QUIET = "quiet"
-        private const val LOUD = "ask"
+        const val LOUD = "ask"
         private const val UPDATES = "updates"
         private const val ASK_SECONDS = 60L
         /** How long a computer waits while the phone talks with another. */

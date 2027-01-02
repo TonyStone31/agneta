@@ -145,7 +145,12 @@ class MainActivity : OpenActivity() {
         finish()
     }
 
+    private fun askAboutAlerts() {
+        if (dialog?.isShowing != true) AskAlerts.question(this, store)?.let(::ask)
+    }
+
     override fun cameBack() {
+        askAboutAlerts()
         if (filesPage?.availabilityChanged() == true || page?.availabilityChanged() == true) show()
         page?.start()
         codes?.start()
@@ -256,6 +261,7 @@ class MainActivity : OpenActivity() {
             else -> showList(entries)
         }
         if (entries != null) {
+            askAboutAlerts()
             WhatsNew.showOnce(this)
             if (wish != null) root.post(::grantWish)
         }
