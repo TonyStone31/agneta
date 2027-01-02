@@ -1,3 +1,8 @@
+0.7.43
+When the vault is locked and you open the assistant with its key, the window now offers every way to unlock: your phone, your security key, the master password or the recovery words.
+After you unlock from a login box or a password window, Agneta goes back there and shows your logins. Sometimes you had to switch to another window and back first.
+If Android keeps unlock requests from coming up on the locked phone by themselves, the phone app now says so and opens the right setting. Some phones have it off after a new install.
+Typing on a computer over Bluetooth should no longer get stuck repeating one letter.
 0.7.42
 Agneta now looks for a new version every time it starts, and every 6 hours while it runs. If it finds one at the start, the update window opens right away. If Agneta is in the tray, you get a notice there.
 The list beside a login box no longer keeps popping up on pages that jump around. Click the box again to bring it back.

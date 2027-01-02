@@ -88,8 +88,8 @@
       <UseVersionInfo Value="True"/>
       <AutoIncrementBuild Value="True"/>
       <MinorVersionNr Value="7"/>
-      <RevisionNr Value="42"/>
-      <BuildNr Value="23"/>
+      <RevisionNr Value="43"/>
+      <BuildNr Value="24"/>
     </VersionInfo>
     <BuildModes>
       <Item Name="default" Default="True"/>
