@@ -32,7 +32,7 @@ class Keyboard(private val activity: Activity, private val ask: (AlertDialog.Bui
     private val typist = Executors.newSingleThreadExecutor()
     private var profile: BluetoothHidDevice? = null
     private var ready = false
-    private var computer: BluetoothDevice? = null
+    @Volatile private var computer: BluetoothDevice? = null
     /** The one that was picked. Another one that calls is sent away. */
     private var picked: BluetoothDevice? = null
     /** A computer that does not know the phone yet may call. */
@@ -112,8 +112,9 @@ class Keyboard(private val activity: Activity, private val ask: (AlertDialog.Bui
         picked = null
         open = false
         val mine = profile ?: return
-        computer?.let { runCatching { mine.disconnect(it) } }
+        val there = computer
         computer = null
+        there?.let { runCatching { mine.sendReport(it, Keys.ID, NOTHING); mine.disconnect(it) } }
         ready = false
         profile = null
         runCatching { mine.unregisterApp() }
@@ -268,6 +269,7 @@ class Keyboard(private val activity: Activity, private val ask: (AlertDialog.Bui
         val mine = profile ?: return
         typist.execute {
             val done = now.text.all { press(mine, device, it) }
+            settle(mine, device)
             main.post { if (done) toast("${now.name} typed on ${nameOf(device)}") else say("Typing stopped", "Only part of it was typed on ${nameOf(device)}. Clear the box there and try again.") }
         }
     }
@@ -278,14 +280,26 @@ class Keyboard(private val activity: Activity, private val ask: (AlertDialog.Bui
         val down = ByteArray(Keys.SIZE)
         down[0] = if (key.shift) 2 else 0
         down[2] = key.code.toByte()
-        return send(mine, device, down) && send(mine, device, ByteArray(Keys.SIZE))
+        val pressed = send(mine, device, down)
+        // Let go of twice, and also when the press failed: a busy connection loses a report
+        // while Android says it was sent, and the computer would go on typing the key by itself.
+        val up = send(mine, device, NOTHING)
+        return pressed && up && send(mine, device, NOTHING)
+    }
+
+    /** Lets go of every key a few more times, as by then a busy connection is free again. */
+    private fun settle(mine: BluetoothHidDevice, device: BluetoothDevice) {
+        for (pause in longArrayOf(40, 120, 300)) {
+            Thread.sleep(pause)
+            if (device == computer) mine.sendReport(device, Keys.ID, NOTHING)
+        }
     }
 
     private fun send(mine: BluetoothHidDevice, device: BluetoothDevice, report: ByteArray): Boolean {
         repeat(50) {
             if (device != computer) return false
             val sent = mine.sendReport(device, Keys.ID, report)
-            Thread.sleep(if (sent) 12 else 20)
+            Thread.sleep(if (sent) 15 else 20)
             if (sent) return true
         }
         return false
@@ -298,6 +312,7 @@ class Keyboard(private val activity: Activity, private val ask: (AlertDialog.Bui
     private companion object {
         const val CODE = 41
         const val AES = 2
+        val NOTHING = ByteArray(Keys.SIZE)
         const val WARNING = "Only Bluetooth protects what is typed, as with any Bluetooth keyboard. Agneta's own encryption does not work here. " +
             "Somebody close by with the right equipment could perhaps read along, and the computer itself sees all of it.\n\n" +
             "Do it only on a computer you trust, and not with the logins that matter most."
