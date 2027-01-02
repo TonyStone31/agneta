@@ -30,6 +30,9 @@ type
     pnlInfo: TPanel;
     pnlLowBtns: TPanel;
     pnlPhone: TPanel;
+    pnlWays: TPanel;
+    btnKey: TButton;
+    btnWords: TButton;
     tmrPhone: TTimer;
     procedure btnAskAgainClick(Sender: TObject);
     procedure btnOtherPhoneClick(Sender: TObject);
@@ -56,8 +59,12 @@ type
     procedure PositionNear(const Target: TRect);
     // Asks the first phone while the dialog is open, and the next one when it is
     // not reached or does not unlock; the password works meanwhile.
-    // Call it before PositionNear, as it needs room.
-    procedure AskPhones(const Phones: TPhones; OnSecret: TSecretCheck);
+    // Call it before PositionNear, as it needs room. Without AtOnce it waits for
+    // the button.
+    procedure AskPhones(const Phones: TPhones; OnSecret: TSecretCheck; AtOnce: boolean = True);
+    // Buttons for the other ways, before PositionNear too. ShowModal then gives
+    // mrYes for the security key and mrRetry for the recovery words.
+    procedure OfferWays(Key, Words: boolean);
     property OnCheck: TPasswordCheck read FOnCheck write FOnCheck;
   end;
 
@@ -101,13 +108,33 @@ begin
   FJob.Drop;
 end;
 
-procedure TfrmPasswordInput.AskPhones(const Phones: TPhones; OnSecret: TSecretCheck);
+procedure TfrmPasswordInput.AskPhones(const Phones: TPhones; OnSecret: TSecretCheck; AtOnce: boolean);
 begin
   FPhones := Phones;
   FOnSecret := OnSecret;
   Height := Height + pnlPhone.Height;
   pnlPhone.Visible := True;
-  btnAskAgainClick(nil);
+  if AtOnce then
+  begin
+    btnAskAgainClick(nil);
+    Exit;
+  end;
+  ShowBusy(False);
+  lblNumber.Caption := '';
+  lblPhone.Caption := 'Or use the phone.';
+  btnAskAgain.Visible := True;
+end;
+
+procedure TfrmPasswordInput.OfferWays(Key, Words: boolean);
+begin
+  if not (Key or Words) then
+    Exit;
+  Height := Height + pnlWays.Height;
+  btnKey.Visible := Key;
+  btnWords.Visible := Words;
+  if not Key then
+    btnWords.Left := btnKey.Left;
+  pnlWays.Visible := True;
 end;
 
 procedure TfrmPasswordInput.btnAskAgainClick(Sender: TObject);

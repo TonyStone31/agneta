@@ -86,6 +86,8 @@ type
     destructor Destroy; override;
     // The box that has the focus now; Kind is lfNone for anything else.
     function Current: TLoginField;
+    // For a box that got the focus back without its program telling.
+    procedure TellAgain(const AField: TLoginField);
     // The box is elsewhere on the screen, as the page was scrolled.
     property OnMoved: TLoginFieldEvent read FOnMoved write FOnMoved;
     // What was typed into the last form.
@@ -1668,6 +1670,11 @@ begin
   LeaveCriticalSection(FLock);
   if not Same then
     Queue(Self, @Report);
+end;
+
+procedure TLoginWatch.TellAgain(const AField: TLoginField);
+begin
+  SetCurrent(AField);
 end;
 
 procedure TLoginWatch.Report;

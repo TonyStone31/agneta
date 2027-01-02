@@ -498,6 +498,11 @@ type
     FBrowserTold: boolean;
     FField: TLoginField;     // the box the popup is shown for
     FFieldWindow: TWindowHandle;
+    FBackTo: TWindowHandle;  // the list goes back there after the unlock; 0 when it need not
+    FBackField: TLoginField; // the box it was at
+    FBackOffer: boolean;     // it was for the window, not for a box
+    FBackSince: QWord;
+    FBackSeen: integer;      // how often the list was found there
     FFollowID: string;       // its user name was typed, its password goes next
     FFollowHost: string;
     FFollowUntil: QWord;
@@ -596,7 +601,10 @@ type
     function UnlockNear(const ARect: TRect; AskPhone: boolean = True): boolean;
     function PhonesThatOpen: TPhones;
     function WaysToUnlock: TPopupRows;
+    procedure UseOtherWay(Way: TPopupCommand; const Place: TRect);
     procedure UnlockFrom(Way: TPopupCommand);
+    procedure GoBackToBox;
+    procedure LetSettle;
     procedure LockSays(const AText: string);
     function PeerReady(Peer: TPeer; out Index: integer): boolean; overload;
     function PeerReady(Peer: TPeer): boolean; overload;
@@ -2548,35 +2556,114 @@ begin
   Result := Rows;
 end;
 
-// The way that was chosen in the list at a box or a window.
-procedure TfrmMain.UnlockFrom(Way: TPopupCommand);
+// The security key or the recovery words, asked for at Place.
+procedure TfrmMain.UseOtherWay(Way: TPopupCommand; const Place: TRect);
 begin
   FFromList := True;
-  if Way <> pcUnlockWords then
-    AskNear := FField.Bounds;
   try
-    case Way of
-      pcUnlockKey: btnKeyUnlockClick(nil);
-      pcUnlockWords:
-      begin
-        // it goes on with a new master password, which is no matter of a box
-        mnuTrayOpenClick(nil);
-        btnRecoveryUnlockClick(nil);
-        Exit;
-      end;
-      else
-        UnlockNear(FField.Bounds, Way = pcUnlockPhone);
+    if Way = pcUnlockWords then
+    begin
+      // it goes on with a new master password, which is no matter of a box
+      mnuTrayOpenClick(nil);
+      btnRecoveryUnlockClick(nil);
+      Exit;
     end;
+    AskNear := Place;
+    btnKeyUnlockClick(nil);
   finally
     FFromList := False;
     AskNear := Default(TRect);
   end;
-  // Back to the box, which brings the list up again. A window that does not
-  // tell of its boxes gets its list for coming in front, so it has to count as
-  // new; also after Cancel, to choose another way.
-  FLastWindow := 0;
-  if (WindowMgr <> nil) and (FFieldWindow <> 0) then
-    WindowMgr.ActivateWindow(FFieldWindow);
+end;
+
+// The way that was chosen in the list at a box or a window.
+procedure TfrmMain.UnlockFrom(Way: TPopupCommand);
+var
+  Field: TLoginField;
+  Window: TWindowHandle;
+  ForWindow: boolean;
+begin
+  // other boxes may tell of themselves while the question is open
+  Field := FField;
+  Window := FFieldWindow;
+  ForWindow := FWindowOffer;
+  if Way in [pcUnlockKey, pcUnlockWords] then
+    UseOtherWay(Way, Field.Bounds)
+  else
+    UnlockNear(Field.Bounds, Way = pcUnlockPhone);
+  if Way = pcUnlockWords then
+    Exit;
+  // also after Cancel, to choose another way
+  FBackTo := Window;
+  FBackField := Field;
+  FBackOffer := ForWindow;
+  FBackSince := GetTickCount64;
+  FBackSeen := 0;
+  GoBackToBox;
+end;
+
+// Back to the window the vault was unlocked for, till the list is there again.
+// To ask for that once is not enough: Agneta's own window may come in front in
+// between, and a box that tells of itself just then gets a list that goes away.
+procedure TfrmMain.GoBackToBox;
+const
+  SettleMs = 1500;
+  MostMs = 5000;
+var
+  Wnd: TWindowHandle;
+  Waited: QWord;
+  Field: TLoginField;
+  Form: TLoginForm;
+  HasIt: boolean;
+begin
+  if (FBackTo = 0) or (WindowMgr = nil) then
+    Exit;
+  Waited := GetTickCount64 - FBackSince;
+  if (Waited > MostMs) or WindowClosed(FBackTo) then
+  begin
+    FBackTo := 0;
+    Exit;
+  end;
+  if DialogOpen then
+    Exit;
+  Wnd := WindowNow;
+  if Wnd <> FBackTo then
+  begin
+    // after a moment another program in front is where the person went
+    if (Wnd = 0) or (Waited < SettleMs) or (WindowMgr.GetWindowPID(Wnd) = GetProcessID) then
+      WindowMgr.ActivateWindow(FBackTo)
+    else
+      FBackTo := 0;
+    Exit;
+  end;
+  if FPopup.Visible then
+  begin
+    // it may have come up before its window was in front
+    FFieldWindow := Wnd;
+    Inc(FBackSeen);
+    if FBackSeen > 3 then
+      FBackTo := 0;
+    Exit;
+  end;
+  if FBackOffer then
+    // it counts as a window that just came in front
+    FLastWindow := 0;
+  if FWatch = nil then
+    Exit;
+  Field := FWatch.Current;
+  if (Field.Kind <> lfNone) and (longword(Field.ProcessID) = WindowMgr.GetWindowPID(Wnd)) then
+    OfferAt(Field)
+  else if not FBackOffer and (FBackField.Kind <> lfNone) and (Waited > SettleMs) then
+  begin
+    Form := TLoginForm.Create(FBackField);
+    try
+      HasIt := Form.HasFocus(FBackField.Box);
+    finally
+      Form.Free;
+    end;
+    if HasIt then
+      FWatch.TellAgain(FBackField);
+  end;
 end;
 
 // On the locked page, or in a window when that page is not what one looks at.
@@ -2587,35 +2674,76 @@ begin
     Ask('Unlock Agneta', AText, mtWarning, [mrOk, 'OK']);
 end;
 
+// When a question closes, the main window gets the focus a moment later. What is
+// shown next waits for that, or it would lose the focus at once.
+procedure TfrmMain.LetSettle;
+const
+  SettleMs = 200;
+var
+  Start: QWord;
+begin
+  Start := GetTickCount64;
+  Inc(FDialogs);
+  try
+    repeat
+      Application.ProcessMessages;
+      Sleep(10);
+    until GetTickCount64 - Start > SettleMs;
+  finally
+    Dec(FDialogs);
+  end;
+end;
+
+// With every way this vault opens. One that did not work out leads back here.
 function TfrmMain.UnlockNear(const ARect: TRect; AskPhone: boolean): boolean;
 var
   Dlg: TfrmPasswordInput;
   Phones: TPhones;
+  Ways: TPopupRows;
+  Row: TPopupRow;
+  Key, Words: boolean;
+  Answer: TModalResult;
 begin
   if not FLocked then
     Exit(True);
-  Dlg := TfrmPasswordInput.Create(nil);
-  try
-    Dlg.OnCheck := @TryPassword;
-    Phones := nil;
-    if AskPhone then
-      Phones := PhonesThatOpen;
-    if Phones <> nil then
-    begin
-      // the held line stays, so the radio is already connected for the call
-      StopSending;
-      FAppJob.Drop;
-      FAppJob := nil;
-      FAppTo := nil;
-      Dlg.AskPhones(Phones, @TrySecret);
-    end;
-    Dlg.PositionNear(ARect);
-    Result := Dlg.ShowModal = mrOk;
-  finally
-    Dlg.Free;
+  Ways := WaysToUnlock;
+  Key := False;
+  Words := False;
+  for Row in Ways do
+  begin
+    Key := Key or (Row.Command = pcUnlockKey);
+    Words := Words or (Row.Command = pcUnlockWords);
   end;
-  if Result then
-    AfterUnlock;
+  Phones := PhonesThatOpen;
+  repeat
+    Dlg := TfrmPasswordInput.Create(nil);
+    try
+      Dlg.OnCheck := @TryPassword;
+      if Phones <> nil then
+      begin
+        // the held line stays, so the radio is already connected for the call
+        StopSending;
+        FAppJob.Drop;
+        FAppJob := nil;
+        FAppTo := nil;
+        Dlg.AskPhones(Phones, @TrySecret, AskPhone);
+      end;
+      Dlg.OfferWays(Key, Words);
+      Dlg.PositionNear(ARect);
+      Answer := Dlg.ShowModal;
+    finally
+      Dlg.Free;
+    end;
+    // the phone was asked once; after this it waits for its button
+    AskPhone := False;
+    case Answer of
+      mrOk: AfterUnlock;
+      mrYes: UseOtherWay(pcUnlockKey, ARect);
+      mrRetry: UseOtherWay(pcUnlockWords, ARect);
+    end;
+    LetSettle;
+  until not FLocked or not (Answer in [mrYes, mrRetry]);
+  Result := not FLocked;
 end;
 
 procedure TfrmMain.mnuTrayLockClick(Sender: TObject);
@@ -6517,6 +6645,7 @@ begin
   // the assistant goes with the window it was opened for
   if (frmAutoInput <> nil) and frmAutoInput.Visible and (FFoundWindow <> 0) and WindowClosed(FFoundWindow) then
     frmAutoInput.Clear(nil);
+  GoBackToBox;
   if (WindowMgr = nil) or (FWatch = nil) then
     Exit;
   Wnd := WindowNow;
@@ -7136,6 +7265,7 @@ begin
   // a click that was meant for what is below
   if GetTickCount64 < FPopupAt + 300 then
     Exit;
+  FBackTo := 0;
   {$IFDEF DARWIN}
   // The click brought Agneta in front; what goes into the box needs the
   // browser back first.
@@ -7669,6 +7799,7 @@ var
   Host: string;
   WasUnsaved: boolean;
 begin
+  FBackTo := 0;
   if (Sender = FPopup) and FWindowOffer then
   begin
     FNotHere := FFieldWindow;
